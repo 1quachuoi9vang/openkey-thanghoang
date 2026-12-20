@@ -155,6 +155,7 @@ class VietnameseEngineState {
         droppedKeys.clear()
         hasDigitPrefix = false
         tempDisableKey = false
+        isChanged = false
         longWordHelper.clear()
         for (i in 0 until maxBuff) {
             typingWord[i] = KEY_EMPTY.toUInt()

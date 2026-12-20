@@ -419,12 +419,12 @@ fun VietnameseEngineState.getCharacterCode(data: UInt): UInt {
 }
 
 fun VietnameseEngineState.removeMark() {
+    isChanged = false
     hookOutput.code = HookCodeState.DO_NOTHING
     if (index <= 0) return
     findAndCalculateVowel()
     val vsi = vowelStartIndex
     val vei = vowelEndIndex
-    isChanged = false
     hookOutput.code = HookCodeState.WILL_PROCESS
     hookOutput.backspaceCount = 0
 
@@ -756,6 +756,7 @@ fun VietnameseEngineState.checkForStandaloneChar(data: UShort, caps: Boolean, ke
 }
 
 fun VietnameseEngineState.handleMainKey(data: UShort, caps: Boolean) {
+    isChanged = false
     if (isKeyZ(data)) {
         removeMark()
         if (!isChanged) insertKey(keyCode = data, caps = caps)

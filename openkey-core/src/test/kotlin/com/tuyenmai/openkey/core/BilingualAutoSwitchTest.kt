@@ -1185,6 +1185,109 @@ class BilingualAutoSwitchTest {
             )
         }
     }
+
+    // 29. Vietnamese 'bên' preservation vs English auxiliary 'been' disambiguation
+    @Test
+    fun testBenPreservationAndBeenAuxiliaryDisambiguation() {
+        val vietnameseCases = listOf(
+            // Standalone & cased (Telex keystrokes)
+            "been " to "bên ",
+            "Been " to "Bên ",
+            "BEEN " to "BÊN ",
+            "owr been " to "ở bên ",
+            "been nayf " to "bên này ",
+            // After 1-word and 2-word loanwords/chat/tech prefixes
+            "ok been em " to "ok bên em ",
+            "alo been ddos " to "alo bên đó ",
+            "shop been minhf " to "shop bên mình ",
+            "app been nayf " to "app bên này ",
+            "team been anh " to "team bên anh ",
+            "web been kia " to "web bên kia ",
+            "check been zalo " to "check bên zalo ",
+            "minhf nhawns zalo vaf vaof zoom " to "mình nhắn zalo và vào zoom ",
+            "test been server " to "test bên server ",
+            "gui been ddos " to "gui bên đó ",
+            "thx been anh " to "thx bên anh ",
+            "fix bug been Android " to "fix bug bên Android ",
+            "test app been minhf " to "test app bên mình ",
+            "check code been server " to "check code bên server ",
+            // Followed by English words, brands, or homograph particles (no false 2-word lookback rewrite)
+            "been shop " to "bên shop ",
+            "owr been shop " to "ở bên shop ",
+            "been app " to "bên app ",
+            "been team " to "bên team ",
+            "been web " to "bên web ",
+            "been Google " to "bên Google ",
+            "been Android " to "bên Android ",
+            "been test " to "bên test ",
+            "been is " to "bên í ",
+            "been as " to "bên á ",
+            // Inside single or double quotes
+            "\"been\" " to "\"bên\" ",
+            "'been' " to "'bên' ",
+            "\"treen\" " to "\"trên\" "
+        )
+        for ((input, expected) in vietnameseCases) {
+            val screen = VirtualScreen()
+            screen.typeASCII(input)
+            assertEquals(expected, screen.text, "Vietnamese context for '$input' must preserve '$expected'")
+        }
+
+        val englishAuxCases = listOf(
+            "have been " to "have been ",
+            "I have been " to "I have been ",
+            "has been " to "has been ",
+            "has been good " to "has been good ",
+            "she has been working " to "she has been working ",
+            "had been there " to "had been there ",
+            "having been " to "having been ",
+            "havent been " to "haven't been ",
+            "hasnt been " to "hasn't been ",
+            "hadnt been " to "hadn't been ",
+            "haven't been " to "haven't been ",
+            "I've been " to "I've been ",
+            "it's been " to "it's been ",
+            "I'd been " to "I'd been ",
+            "have not been " to "have not been ",
+            "has never been " to "has never been ",
+            "have already been " to "have already been ",
+            "have you been " to "have you been ",
+            "has it been " to "has it been ",
+            "has the issue been " to "has the issue been "
+        )
+        for ((input, expected) in englishAuxCases) {
+            val screen = VirtualScreen()
+            screen.typeASCII(input)
+            assertEquals(expected, screen.text, "English auxiliary context for '$input' must restore '$expected'")
+        }
+    }
+
+    // 30. Issue #3 Regression: English abbreviations preserved & vowelless spatial auto-correct guard
+    @Test
+    fun testIssue3EnglishAbbreviationsAndVowellessSpatialGuard() {
+        val abbreviations = listOf(
+            "thx ", "thx, ", "Thx ", "pls ", "plz ", "btw ", "lol ", "omg ",
+            "idk ", "tbh ", "tks ", "imo ", "imho ", "fyi ", "afk ", "brb ",
+            "nvm ", "msg ", "smh ", "ikr ", "ngl ", "irl "
+        )
+        for (abbr in abbreviations) {
+            val screen = VirtualScreen()
+            screen.typeASCII(abbr)
+            assertEquals(abbr, screen.text, "English abbreviation '$abbr' must be preserved in Vietnamese mode (Issue #3)")
+        }
+
+        val dict = VietnameseDictionary.shared
+        assertEquals(
+            emptyList<String>(),
+            dict.findVietnameseSpatialCandidates("tghx", "tghx", null, 3),
+            "Vowelless consonant cluster 'tghx' must not trigger spatial candidate repair"
+        )
+        assertEquals(
+            emptyList<String>(),
+            dict.findVietnameseSpatialCandidates("plx", "plx", null, 3),
+            "Vowelless consonant cluster 'plx' must not trigger spatial candidate repair"
+        )
+    }
 }
 
 

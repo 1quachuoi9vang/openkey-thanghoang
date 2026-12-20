@@ -327,8 +327,9 @@ class VietnameseDictionary private constructor() {
         }
 
         val canonRaw = canonicalizeTelexKeystrokes(rawLower)
+        val rawHasVowelOrHorn = rawLower.any { it in "aeiouyw" }
         val rawOnset = rawLower.takeWhile { it !in "aeiouy" }
-        val hadInvalidOnset = !hasValidVietnameseOnset(rawLower)
+        val hadInvalidOnset = rawHasVowelOrHorn && !hasValidVietnameseOnset(rawLower)
         fun checkRepairedOnset(candKey: String): Boolean = hadInvalidOnset && hasValidVietnameseOnset(candKey) &&
             candKey.takeWhile { it !in "aeiouy" }.let { if (rawOnset !in VALID_VIETNAMESE_ONSETS) it in VALID_VIETNAMESE_ONSETS else it == ORTHO_ONSET_PAIRS[rawOnset] }
 
@@ -403,7 +404,8 @@ class VietnameseDictionary private constructor() {
         val scoredCandidates = mutableListOf<Pair<String, Int>>()
         for ((syllable, match) in candidateMap) {
             val hasEvidence = match.isDirectZeroEdit || match.isExactMatch || match.isOnsetRepaired || match.isInsertion ||
-                    (prevClean.isNotEmpty() && compoundBigrams[prevClean]?.contains(syllable) == true) || (rawHasToneMod && composedInvalid) ||
+                    (prevClean.isNotEmpty() && compoundBigrams[prevClean]?.contains(syllable) == true) ||
+                    (rawHasToneMod && rawHasVowelOrHorn && composedInvalid) ||
                     (priorityMap[syllable] ?: SpatialScoringWeights.DEFAULT_PRIORITY) >= SpatialScoringWeights.HIGH_FREQUENCY_EVIDENCE_THRESHOLD
             if (!hasEvidence) continue
 

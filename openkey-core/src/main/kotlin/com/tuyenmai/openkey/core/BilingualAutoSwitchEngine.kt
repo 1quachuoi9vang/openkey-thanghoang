@@ -337,6 +337,59 @@ object BilingualAutoSwitchEngine {
         return if (rw == composed) null else rw
     }
 
+    private val BEEN_AUXILIARIES = setOf(
+        "have", "has", "had", "having", "haven't", "hasn't", "hadn't",
+        "havent", "hasnt", "hadnt", "ive", "youve", "weve", "theyve",
+        "shouldve", "couldve", "wouldve", "mustve", "mightve"
+    )
+    private val SPLIT_AUX_SUFFIXES = setOf("ve", "s", "d", "t")
+
+    private fun isBeenAuxiliaryEntry(entry: PreviousWordEntry, allowUnrestoredHas: Boolean): Boolean {
+        val comp = entry.composedString.lowercase()
+        val raw = entry.rawString.lowercase()
+        if (entry.wasRestoredToEnglish && (comp in BEEN_AUXILIARIES || raw in BEEN_AUXILIARIES ||
+                comp.endsWith("'ve") || comp.endsWith("'s") || comp.endsWith("'d"))
+        ) {
+            return true
+        }
+        return allowUnrestoredHas && entry.trailingSpaces == 1 && raw == "has"
+    }
+
+    private fun isSplitApostropheBeenAux(state: VietnameseEngineState, prev1: PreviousWordEntry): Boolean {
+        val suffix = prev1.rawString.lowercase()
+        if (prev1.trailingSpaces != 1 || suffix !in SPLIT_AUX_SUFFIXES) return false
+        val ts = state.typingStates
+        if (ts.size < 4) return false
+        val spaceState = ts[ts.size - 1]
+        val quoteState = ts[ts.size - 3]
+        val stemState = ts[ts.size - 4]
+        val isSpace = spaceState.firstOrNull() == KEY_SPACE.toUInt()
+        val isUnshiftedQuote = quoteState.size == 1 &&
+            (quoteState[0] and CHAR_MASK).toUShort() == KEY_QUOTE &&
+            (quoteState[0] and CAPS_MASK) == 0u
+        val isWordStem = stemState.isNotEmpty() &&
+            stemState[0] != KEY_SPACE.toUInt() &&
+            !state.charKeyCode.contains((stemState[0] and CHAR_MASK).toUShort())
+        if (!isSpace || !isUnshiftedQuote || !isWordStem) return false
+        return suffix != "t" || (stemState.last() and CHAR_MASK).toUShort() == KEY_N
+    }
+
+    private fun canRestoreBeenInContext(state: VietnameseEngineState, breakKeyCode: UShort): Boolean {
+        val prev1 = state.previousWords.lastOrNull()
+        val prev2 = if (state.previousWords.size >= 2) state.previousWords[state.previousWords.size - 2] else null
+        if (prev1 != null && prev1.trailingSpaces == 1 &&
+            (isBeenAuxiliaryEntry(prev1, allowUnrestoredHas = breakKeyCode == KEY_SPACE) || isSplitApostropheBeenAux(state, prev1))
+        ) {
+            return true
+        }
+        if (prev2 != null && prev2.trailingSpaces == 1 && prev1 != null && prev1.trailingSpaces == 1 &&
+            prev1.wasRestoredToEnglish && isBeenAuxiliaryEntry(prev2, allowUnrestoredHas = false)
+        ) {
+            return true
+        }
+        return state.consecutiveEnglishWordCount >= 3
+    }
+
     private fun shouldRestoreCurrentWord(
         state: VietnameseEngineState, breakKeyCode: UShort, priority: LanguagePriority,
         fullRawLower: String, stdRawLower: String, composedLower: String, fullRawStr: String,
@@ -364,14 +417,18 @@ object BilingualAutoSwitchEngine {
                 state.droppedKeys.isNotEmpty() && dict.isEnglishWord(fullRawLower) && !dict.isEnglishWord(composedLower) -> fullKeys
                 dict.englishPriorityWords.contains(fullRawLower) &&
                     !(state.vQuickConsonant != 0 && priority == LanguagePriority.VIETNAMESE_FIRST && dict.isValidVietnameseSyllable(composedLower)) -> fullKeys
-                priority == LanguagePriority.ENGLISH_FIRST && dict.isEnglishWord(fullRawLower) -> fullKeys
+                priority == LanguagePriority.ENGLISH_FIRST && dict.isEnglishWord(fullRawLower) &&
+                    (fullRawLower != "been" || canRestoreBeenInContext(state, breakKeyCode)) -> fullKeys
+                fullRawLower == "been" && canRestoreBeenInContext(state, breakKeyCode) -> fullKeys
                 state.previousWords.lastOrNull()?.let { prev ->
                     prev.composedString.lowercase() == prev.rawString.lowercase() &&
                         dict.englishNextWordBigrams[prev.rawString.lowercase()]?.contains(fullRawLower) == true
                 } == true -> fullKeys
                 dict.isEnglishWord(fullRawLower) && !dict.isValidVietnameseSyllable(composedLower) -> fullKeys
                 rawCapCount >= 2 && (!dict.isValidVietnameseSyllable(composedLower) || isShortAllCapsToneOnlyAcronym) -> fullKeys
-                breakKeyCode == KEY_QUOTE && fullRawLower.endsWith("n") -> fullKeys
+                breakKeyCode == KEY_QUOTE && !state.isCaps &&
+                    (dict.englishContractionGrammar.containsKey(fullRawLower + "t") || !dict.isValidVietnameseSyllable(composedLower)) &&
+                    fullRawLower.endsWith("n") -> fullKeys
                 breakKeyCode == KEY_MINUS && fullRawLower.startsWith("w") -> fullKeys
                 state.hasDigitPrefix && !dict.isValidVietnameseSyllable(composedLower) -> fullKeys
                 state.tempDisableKey && (hasAnyDiacritic || (state.droppedKeys.isNotEmpty() && !hasTrailingUndo)) -> if (dict.isEnglishWord(fullRawLower)) fullKeys else state.keyStates.slice(0 until state.stateIndex)
@@ -409,6 +466,7 @@ object BilingualAutoSwitchEngine {
             }
         }
         val startIdx = firstRewriteIdx ?: return false
+        val newlyRestoredPrev = (startIdx until state.previousWords.size).count { !state.previousWords[it].wasRestoredToEnglish }
         var totalBackspace = state.index
         val combinedRawKeys = mutableListOf<UInt>()
         for (idx in startIdx until state.previousWords.size) {
@@ -443,7 +501,7 @@ object BilingualAutoSwitchEngine {
         val restoredStr = keysToString(curKeys)
         state.previousWords.add(PreviousWordEntry(rawString = restoredStr, composedString = restoredStr, rawKeys = curKeys, composedWord = curKeys, wasRestoredToEnglish = true))
         if (state.previousWords.size > 2) state.previousWords.removeAt(0)
-        state.consecutiveEnglishWordCount += 2
+        state.consecutiveEnglishWordCount += newlyRestoredPrev + 1
         if (state.consecutiveEnglishWordCount >= 3) state.hookOutput.languageSwitchRequest = 0
         return true
     }
