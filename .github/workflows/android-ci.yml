@@ -7,14 +7,27 @@ on:
   pull_request:
     branches: [ "master", "main" ]
   workflow_dispatch:
+    inputs:
+      publish_publicly:
+        description: "Publish publicly to everyone (false = private Draft Release for Obtainium only)"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: android-ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build-and-test-android:
     name: Build, Test & Package Android APK
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout repository
@@ -22,11 +35,13 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Set up JDK 21
+      - name: Set up JDK 17 & 21
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '21'
+          java-version: |
+            21
+            17
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -54,12 +69,53 @@ jobs:
           name: OpenKey-Android
           path: app/build/outputs/apk/debug/OpenKey-Android.apk
 
-      - name: Publish APK to GitHub Releases
+      - name: Compute Monotonic Release Version
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        id: version
+        env:
+          PUBLISH_PUBLICLY: ${{ inputs.publish_publicly }}
+        run: |
+          set -euo pipefail
+          COMMIT_COUNT=$(git rev-list --count HEAD)
+          VERSION_CODE=$((COMMIT_COUNT + 200))
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG_NAME="${GITHUB_REF_NAME}"
+            RELEASE_TITLE="OpenKey Android ${GITHUB_REF_NAME}"
+          else
+            TAG_NAME="v1.0.${VERSION_CODE}"
+            RELEASE_TITLE="OpenKey Android v1.0.${VERSION_CODE}"
+          fi
+          if [[ "${PUBLISH_PUBLICLY}" == "true" ]]; then
+            IS_DRAFT="false"
+          else
+            IS_DRAFT="true"
+          fi
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "tag_name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
+          echo "release_title=${RELEASE_TITLE}" >> "$GITHUB_OUTPUT"
+          echo "is_draft=${IS_DRAFT}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish APK to GitHub Releases (Private Obtainium Draft by Default)
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'latest' }}
-          name: ${{ startsWith(github.ref, 'refs/tags/v') && format('OpenKey {0}', github.ref_name) || 'OpenKey Android — Latest APK' }}
+          tag_name: ${{ steps.version.outputs.tag_name }}
+          name: ${{ steps.version.outputs.release_title }}
+          draft: ${{ steps.version.outputs.is_draft == 'true' }}
           prerelease: false
-          make_latest: true
+          generate_release_notes: true
+          make_latest: ${{ steps.version.outputs.is_draft == 'false' }}
           files: app/build/outputs/apk/debug/OpenKey-Android.apk
+
+      - name: Prune Older Private Draft Releases (Keep Latest 5)
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && steps.version.outputs.is_draft == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          OLD_DRAFT_IDS=$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=30" \
+            --jq '[.[] | select(.draft == true)] | sort_by(.created_at) | reverse | .[5:] | .[].id')
+          for REL_ID in $OLD_DRAFT_IDS; do
+            echo "Pruning old private draft release ID: ${REL_ID}"
+            gh api -X DELETE "repos/${GITHUB_REPOSITORY}/releases/${REL_ID}"
+          done
