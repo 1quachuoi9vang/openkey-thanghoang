@@ -6,7 +6,8 @@ import kotlin.concurrent.withLock
 enum class CandidateKind {
     CORRECTION,
     STEM_COMPLETION,
-    NEXT_WORD
+    NEXT_WORD,
+    TYPED_TEXT
 }
 
 data class WordCandidate(
@@ -425,13 +426,16 @@ class AutoWordingEngine private constructor() {
             for (vn in vietnameseWithSpatial.drop(2)) if (!combinedTexts.contains(vn)) combinedTexts.add(vn)
         }
 
-        if (combinedTexts.isEmpty()) return emptyList()
+        val typedText = rawStem.takeIf { it !in combinedTexts && shouldOfferTypedText(cleanRaw, currentLower, languagePriority) }
+        if (combinedTexts.isEmpty() && typedText == null) return emptyList()
 
         val replaceLen = if (currentSyllable.isEmpty()) rawStem.length else currentSyllable.length
-        return combinedTexts.take(3).mapIndexed { idx, text ->
+        val texts = if (typedText == null) combinedTexts.take(3) else combinedTexts.take(2) + typedText
+        return texts.mapIndexed { idx, text ->
             val isEng = engCandidates.contains(text)
             val isSpatial = formattedSpatial.contains(text)
             val kind = when {
+                text == typedText -> CandidateKind.TYPED_TEXT
                 isSpatial -> CandidateKind.CORRECTION
                 isEng -> CandidateKind.CORRECTION
                 isWrongSpelling -> CandidateKind.CORRECTION
@@ -439,6 +443,22 @@ class AutoWordingEngine private constructor() {
                 else -> CandidateKind.CORRECTION
             }
             WordCandidate(id = idx, text = text, kind = kind, replaceLength = replaceLen)
+        }
+    }
+
+    /**
+     * True when word end will keep the syllable although the user may have meant the letters, as in `teens` and `tến`.
+     * Common Vietnamese words, and syllables still waiting for their tone, qualify only after an English word.
+     */
+    private fun shouldOfferTypedText(typed: String, composed: String, priority: LanguagePriority): Boolean {
+        val dict = VietnameseDictionary.shared
+        if (typed == composed || typed.any { it !in 'a'..'z' } || typed.startsWith("dd")) return false
+        if (dict.isEnglishWord(typed) || !dict.isValidVietnameseSyllable(composed)) return false
+        if (priority == LanguagePriority.ENGLISH_FIRST) return true
+        val stem = VietnameseDictionary.canonicalTelexKey(composed)
+        return dict.stemToWords[VietnameseDictionary.stripVietnameseDiacritics(composed)].orEmpty().none { word ->
+            val isCommon = (VietnameseDictionaryCorpus.priorityMap[word] ?: 0) > SpatialScoringWeights.DEFAULT_PRIORITY
+            isCommon && (word == composed || (!hasToneMark(composed) && VietnameseDictionary.canonicalTelexKey(word).dropLast(1) == stem))
         }
     }
 
