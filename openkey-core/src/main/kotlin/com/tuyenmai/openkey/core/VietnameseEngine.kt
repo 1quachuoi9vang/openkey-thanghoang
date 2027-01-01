@@ -91,8 +91,7 @@ class VietnameseEngineState {
 
     val previousWords = mutableListOf<PreviousWordEntry>()
     var consecutiveEnglishWordCount: Int = 0
-    var autoRestoreUndoState: AutoRestoreUndoSnapshot? = null
-    var undoneRawWord: String? = null
+    val wordEndUndo = WordEndUndoSlot()
     var lastSpaceUptime: Double = 0.0
     var currentTimeMsProvider: () -> Long = { System.currentTimeMillis() }
     var sentenceEndedWithPunctuation: Boolean = false
@@ -190,8 +189,7 @@ class VietnameseEngineState {
 
             previousWords.clear()
             consecutiveEnglishWordCount = 0
-            autoRestoreUndoState = null
-            undoneRawWord = null
+            wordEndUndo.clear()
             sentenceEndedWithPunctuation = false
 
             if (phonotacticRepairHook == null) {
@@ -247,6 +245,9 @@ class VietnameseEngineState {
             specialChar.clear()
             typingStates.clear()
             typingStatesData.clear()
+            // The expansion is not recorded, so older entries no longer describe the text adjacent to the cursor.
+            previousWords.clear()
+            consecutiveEnglishWordCount = 0
         }
     }
 
@@ -265,8 +266,7 @@ class VietnameseEngineState {
 
         previousWords.clear()
         consecutiveEnglishWordCount = 0
-        autoRestoreUndoState = null
-        undoneRawWord = null
+        wordEndUndo.clear()
         lastSpaceUptime = 0.0
         sentenceEndedWithPunctuation = false
         AutoWordingEngine.shared.clearCandidates()
@@ -631,9 +631,13 @@ class VietnameseEngineState {
         val needsContext = awEngine.isEnabled && (awEngine.shorthandExpansionEnabled || awEngine.candidateSuggestionsEnabled)
 
         val preContext = if (needsContext) lock.withLock { getWordContextUnlocked(keyCode) } else OKWordContext()
-        val intercept = if (needsContext) awEngine.interceptBeforeKeyEvent(keyCode, preContext) else null
+        val isLocked = wordEndUndo.lockedWord?.let { it == preContext.rawKeystrokes } == true
+        val intercept = if (needsContext && !isLocked) awEngine.interceptBeforeKeyEvent(keyCode, preContext) else null
         if (intercept != null) {
-            lock.withLock { commitExternalExpansion() }
+            lock.withLock {
+                BilingualAutoSwitchEngine.armExpansionUndo(this, intercept.decodedString)
+                commitExternalExpansion()
+            }
             commitCallback(intercept)
             return intercept
         }
@@ -686,7 +690,7 @@ class VietnameseEngineState {
     }
 
     fun handleWordBreakOrControlKey(keyCode: UShort, capsStatus: Int) {
-        autoRestoreUndoState = null
+        wordEndUndo.disarm()
         sentenceEndedWithPunctuation = false
         lastSpaceUptime = 0.0
         hookOutput.code = HookCodeState.DO_NOTHING
@@ -758,7 +762,7 @@ class VietnameseEngineState {
 
     fun handleSpaceKey() {
         if (spaceCount == 0) {
-            autoRestoreUndoState = null
+            wordEndUndo.disarm()
             if (!tempDisableKey && vCheckSpelling != 0) {
                 checkSpelling(forceCheckVowel = true)
             }
@@ -773,7 +777,7 @@ class VietnameseEngineState {
             }
             lastSpaceUptime = currentTimeMsProvider().toDouble()
         } else {
-            autoRestoreUndoState = null
+            wordEndUndo.disarm()
             if (BilingualAutoSwitchEngine.handleDoubleSpacePeriod(this)) {
                 spaceCount++
                 return
@@ -878,7 +882,7 @@ class VietnameseEngineState {
     }
 
     fun handleCharacterKey(keyCode: UShort) {
-        autoRestoreUndoState = null
+        wordEndUndo.disarm()
         lastSpaceUptime = 0.0
         if (willTempOffEngine) {
             hookOutput.code = HookCodeState.DO_NOTHING
@@ -1117,6 +1121,10 @@ class VietnameseEngineState {
             utf16Chars = inserted
         )
     }
+
+    /** Text queued in [hookOutput], without the separator that [buildOutputSnapshot] appends. */
+    internal fun pendingOutputText(): String =
+        String(CharArray(hookOutput.newCharCount) { decodeOutputChar(hookOutput.charData[hookOutput.newCharCount - 1 - it]) })
 
     private fun decodeOutputChar(data: UInt): Char {
         val isLiteral = (data and PURE_CHARACTER_MASK) != 0u || (data and CHAR_CODE_MASK) != 0u
