@@ -21,9 +21,7 @@ class SmoothArchitectureTest {
             inputType = 0, // Telex
             checkSpelling = 1,
             useModernOrthography = 1,
-            restoreIfWrongSpelling = 1,
-            fixRecommendBrowser = 1,
-            useSmartSwitchKey = 1
+            restoreIfWrongSpelling = 1
         )
         AutoWordingEngine.shared.syncConfig(
             isEnabled = true,
@@ -399,77 +397,6 @@ class SmoothArchitectureTest {
     }
 
     // -------------------------------------------------------------------------
-    // Helper Mock
-    // -------------------------------------------------------------------------
-    class MockTextCommitterTarget : TextCommitterTarget {
-        val callLog = mutableListOf<String>()
-        val textBuffer = StringBuilder()
-        var cursorPosition = 0
-        var onCommitCallback: ((CharSequence) -> Unit)? = null
-
-        fun reset() {
-            callLog.clear()
-            textBuffer.clear()
-            cursorPosition = 0
-        }
-
-        override fun beginBatchEdit(): Boolean {
-            callLog.add("beginBatchEdit")
-            return true
-        }
-
-        override fun endBatchEdit(): Boolean {
-            callLog.add("endBatchEdit")
-            return true
-        }
-
-        override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
-            callLog.add("deleteSurroundingText($beforeLength, $afterLength)")
-            val start = (cursorPosition - beforeLength).coerceAtLeast(0)
-            textBuffer.delete(start, cursorPosition)
-            cursorPosition = start
-            return true
-        }
-
-        override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean {
-            callLog.add("commitText(\"$text\", $newCursorPosition)")
-            onCommitCallback?.invoke(text)
-            textBuffer.insert(cursorPosition, text)
-            cursorPosition += text.length
-            return true
-        }
-
-        override fun sendKeyChar(char: Char): Boolean {
-            callLog.add("sendKeyChar('$char')")
-            textBuffer.insert(cursorPosition, char)
-            cursorPosition++
-            return true
-        }
-
-        override fun performEditorAction(actionId: Int): Boolean {
-            callLog.add("performEditorAction($actionId)")
-            return true
-        }
-
-        override fun moveCursorBy(deltaChars: Int): Boolean {
-            callLog.add("moveCursorBy($deltaChars)")
-            cursorPosition = (cursorPosition + deltaChars).coerceIn(0, textBuffer.length)
-            return true
-        }
-
-        override fun deletePreviousWord(): Boolean {
-            callLog.add("deletePreviousWord")
-            if (cursorPosition == 0) return true
-            var pos = cursorPosition
-            while (pos > 0 && textBuffer[pos - 1].isWhitespace()) pos--
-            while (pos > 0 && !textBuffer[pos - 1].isWhitespace()) pos--
-            textBuffer.delete(pos, cursorPosition)
-            cursorPosition = pos
-            return true
-        }
-    }
-
-    // -------------------------------------------------------------------------
     // 6. REQ-017: Android Debug Mode, OpenKeyLogger, Version Scoping & Redaction
     // -------------------------------------------------------------------------
     @Test
@@ -561,9 +488,8 @@ class SmoothArchitectureTest {
         assertTrue(secureController.editorUiState.isSecureField)
 
         // Type 'p' in secure field
-        val res = secureController.onKeyPress("p")
-        assertTrue(res.isBypassed)
-        assertEquals("p", res.text)
+        assertTrue(secureController.onKeyAction(KeyAction.CommitChar("p")))
+        assertTrue(mockCommitter.textBuffer.endsWith("p"))
 
         val logText = OpenKeyLogger.shared.readRecentLogs()
         assertTrue(logText.contains("[SESSION] Secure input active — keystroke redacted, bypassing IME"))
@@ -576,7 +502,7 @@ class SmoothArchitectureTest {
         }
 
         // Test that confidential keystrokes like "secret123" are not in log
-        secureController.onKeyPress("secret123")
+        secureController.onKeyAction(KeyAction.CommitChar("secret123"))
         val updatedLogText = OpenKeyLogger.shared.readRecentLogs()
         assertFalse(updatedLogText.contains("secret123"), "Secure field must never log raw input text")
 

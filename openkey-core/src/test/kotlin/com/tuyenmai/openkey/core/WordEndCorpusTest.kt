@@ -24,7 +24,7 @@ class WordEndCorpusTest {
     private val priorities = VietnameseDictionaryCorpus.priorityMap
 
     private fun type(word: String, after: String): Pair<String, String> {
-        val screen = SmoothArchitectureTest.MockTextCommitterTarget()
+        val screen = MockTextCommitterTarget()
         val store = OpenKeySettingsStore(InMemoryKeyValueStorage()).apply { language = 1 }
         val controller = KeyboardSessionController(settingsStore = store, committer = screen)
         controller.onStartInput(EditorContext(InputContextEvaluator.TYPE_CLASS_TEXT, InputContextEvaluator.IME_ACTION_DONE, "corpus"))

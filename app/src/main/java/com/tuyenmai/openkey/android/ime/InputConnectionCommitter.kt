@@ -53,11 +53,6 @@ class InputConnectionCommitter(
         return inputConnectionProvider()?.commitText(text, newCursorPosition) ?: false
     }
 
-    override fun sendKeyChar(char: Char): Boolean {
-        val ic = inputConnectionProvider() ?: return false
-        return ic.commitText(char.toString(), 1)
-    }
-
     override fun performEditorAction(actionId: Int): Boolean {
         return inputConnectionProvider()?.performEditorAction(actionId) ?: false
     }

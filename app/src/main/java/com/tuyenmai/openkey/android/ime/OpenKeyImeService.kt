@@ -152,7 +152,6 @@ class OpenKeyImeService : InputMethodService() {
             useModernOrthography = if (settingsStore.useModernOrthography) 1 else 0,
             checkSpelling = if (settingsStore.checkSpelling) 1 else 0,
             restoreIfWrongSpelling = if (settingsStore.restoreIfWrongSpelling) 1 else 0,
-            useSmartSwitchKey = if (settingsStore.useSmartSwitchKey) 1 else 0,
             bilingualAutoRestore = if (settingsStore.bilingualAutoRestore) 1 else 0,
             standaloneW = if (settingsStore.standaloneWEnabled) 1 else 0,
             quickTelex = if (settingsStore.quickTelexEnabled) 1 else 0,

@@ -44,12 +44,7 @@ class EngineBaselineTest {
         }
 
         private fun press(ch: Char) {
-            val (code, caps) = when (ch) {
-                '<' -> VietnameseData.KEY_DELETE to 0
-                ' ' -> VietnameseData.KEY_SPACE to 0
-                else -> VietnameseData.charToKeyCode(ch).let { it.first.toUShort() to it.second }
-            }
-            val snapshot = engine.handleKeyEvent(code, caps)
+            val snapshot = engine.press(ch)
             when {
                 snapshot.code != HookCodeState.DO_NOTHING -> {
                     text.setLength(maxOf(0, text.length - snapshot.backspaceCount))

@@ -15,9 +15,7 @@ class ImePipelineAndContextTest {
             inputType = 0,
             checkSpelling = 1,
             useModernOrthography = 1,
-            restoreIfWrongSpelling = 1,
-            fixRecommendBrowser = 1,
-            useSmartSwitchKey = 1
+            restoreIfWrongSpelling = 1
         )
     }
 
@@ -138,69 +136,6 @@ class ImePipelineAndContextTest {
     // -------------------------------------------------------------------------
     // 2. Batch Direct Replacement & Cursor Tracking Tests (REQ-005, ADR-005)
     // -------------------------------------------------------------------------
-
-    open class MockTextCommitterTarget : TextCommitterTarget {
-        val callLog = mutableListOf<String>()
-        var textBuffer = StringBuilder()
-        var cursorPosition = 0
-        var batchEditDepth = 0
-
-        override fun beginBatchEdit(): Boolean {
-            batchEditDepth++
-            callLog.add("beginBatchEdit")
-            return true
-        }
-
-        override fun endBatchEdit(): Boolean {
-            batchEditDepth--
-            callLog.add("endBatchEdit")
-            return true
-        }
-
-        override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
-            callLog.add("deleteSurroundingText($beforeLength, $afterLength)")
-            val start = (cursorPosition - beforeLength).coerceAtLeast(0)
-            textBuffer.delete(start, cursorPosition)
-            cursorPosition = start
-            return true
-        }
-
-        override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean {
-            callLog.add("commitText(\"$text\", $newCursorPosition)")
-            textBuffer.insert(cursorPosition, text)
-            cursorPosition += text.length
-            return true
-        }
-
-        override fun sendKeyChar(char: Char): Boolean {
-            callLog.add("sendKeyChar('$char')")
-            textBuffer.insert(cursorPosition, char)
-            cursorPosition++
-            return true
-        }
-
-        override fun performEditorAction(actionId: Int): Boolean {
-            callLog.add("performEditorAction($actionId)")
-            return true
-        }
-
-        override fun moveCursorBy(deltaChars: Int): Boolean {
-            callLog.add("moveCursorBy($deltaChars)")
-            cursorPosition = (cursorPosition + deltaChars).coerceIn(0, textBuffer.length)
-            return true
-        }
-
-        override fun deletePreviousWord(): Boolean {
-            callLog.add("deletePreviousWord")
-            if (cursorPosition == 0) return true
-            var pos = cursorPosition
-            while (pos > 0 && textBuffer[pos - 1].isWhitespace()) pos--
-            while (pos > 0 && !textBuffer[pos - 1].isWhitespace()) pos--
-            textBuffer.delete(pos, cursorPosition)
-            cursorPosition = pos
-            return true
-        }
-    }
 
     @Test
     fun `test BatchReplacementCoordinator atomic direct replacement with zero setComposingText`() {

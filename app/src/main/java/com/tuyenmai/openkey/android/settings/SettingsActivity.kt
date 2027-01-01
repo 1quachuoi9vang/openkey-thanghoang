@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -42,7 +41,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -153,7 +151,6 @@ fun SettingsScreen(
                 checkSpelling = if (settingsStore.checkSpelling) 1 else 0,
                 useModernOrthography = if (settingsStore.useModernOrthography) 1 else 0,
                 restoreIfWrongSpelling = if (settingsStore.restoreIfWrongSpelling) 1 else 0,
-                useSmartSwitchKey = if (settingsStore.useSmartSwitchKey) 1 else 0,
                 bilingualAutoRestore = if (settingsStore.bilingualAutoRestore) 1 else 0,
                 standaloneW = if (settingsStore.standaloneWEnabled) 1 else 0,
                 quickTelex = if (settingsStore.quickTelexEnabled) 1 else 0,
@@ -254,10 +251,6 @@ fun SettingsScreen(
             }
             override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean {
                 testText += text
-                return true
-            }
-            override fun sendKeyChar(char: Char): Boolean {
-                testText += char
                 return true
             }
             override fun performEditorAction(actionId: Int) = true

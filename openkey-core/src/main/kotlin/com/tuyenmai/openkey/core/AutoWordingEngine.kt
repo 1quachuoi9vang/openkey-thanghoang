@@ -113,43 +113,35 @@ class AutoWordingEngine private constructor() {
         get() = config.isEnabled
         set(value) {
             lock.withLock {
-                _isEnabled = value
                 config = config.copy(isEnabled = value)
             }
             if (!value) clearCandidates()
         }
-    private var _isEnabled: Boolean = false
 
     var grammarRepairEnabled: Boolean
         get() = config.grammarRepairEnabled
         set(value) {
             lock.withLock {
-                _grammarRepairEnabled = value
                 config = config.copy(grammarRepairEnabled = value)
             }
         }
-    private var _grammarRepairEnabled: Boolean = false
 
     var shorthandExpansionEnabled: Boolean
         get() = config.shorthandExpansionEnabled
         set(value) {
             lock.withLock {
-                _shorthandExpansionEnabled = value
                 config = config.copy(shorthandExpansionEnabled = value)
             }
         }
-    private var _shorthandExpansionEnabled: Boolean = false
 
     var candidateSuggestionsEnabled: Boolean
         get() = config.candidateSuggestionsEnabled
         set(value) {
             lock.withLock {
-                _candidateSuggestionsEnabled = value
                 config = config.copy(candidateSuggestionsEnabled = value)
             }
             if (!value) clearCandidates()
         }
-    private var _candidateSuggestionsEnabled: Boolean = false
 
     var nextWordPredictionEnabled: Boolean
         get() = config.nextWordPredictionEnabled
@@ -163,11 +155,9 @@ class AutoWordingEngine private constructor() {
         get() = config.doubleSpacePeriodEnabled
         set(value) {
             lock.withLock {
-                _doubleSpacePeriodEnabled = value
                 config = config.copy(doubleSpacePeriodEnabled = value)
             }
         }
-    private var _doubleSpacePeriodEnabled: Boolean = false
 
     fun syncConfig(
         isEnabled: Boolean,
@@ -177,11 +167,6 @@ class AutoWordingEngine private constructor() {
         doubleSpacePeriod: Boolean = false
     ) {
         lock.withLock {
-            this._isEnabled = isEnabled
-            this._grammarRepairEnabled = grammarRepair
-            this._shorthandExpansionEnabled = shorthandExpansion
-            this._candidateSuggestionsEnabled = candidateSuggestions
-            this._doubleSpacePeriodEnabled = doubleSpacePeriod
             this.config = AutoWordingConfig(
                 isEnabled = isEnabled,
                 grammarRepairEnabled = grammarRepair,
@@ -199,8 +184,6 @@ class AutoWordingEngine private constructor() {
         set(value) { lock.withLock { _customShorthands = value.toMutableMap() } }
     private var _customShorthands: MutableMap<String, String> = mutableMapOf()
 
-    val userFrequencies: Map<String, Int>
-        get() = lock.withLock { _userFrequencies.toMap() }
     private val _userFrequencies: MutableMap<String, Int> = mutableMapOf()
 
     val activeCandidates: List<WordCandidate>
@@ -266,21 +249,6 @@ class AutoWordingEngine private constructor() {
         }
 
         return baseExpansion
-    }
-
-    fun computeCandidates(
-        currentSyllable: String,
-        rawStem: String,
-        previousWord: String? = null,
-        languagePriority: LanguagePriority = LanguagePriority.VIETNAMESE_FIRST
-    ): List<WordCandidate> {
-        return computeCurrentWordCandidates(
-            rawStem = rawStem,
-            currentSyllable = currentSyllable,
-            isWrongSpelling = false,
-            languagePriority = languagePriority,
-            previousWord = previousWord
-        )
     }
 
     fun computeCurrentWordCandidates(
@@ -528,7 +496,6 @@ class AutoWordingEngine private constructor() {
             backspaceCount = bs,
             newCharCount = chars.size,
             extCode = 4,
-            shouldSendControlKey = false,
             utf16Chars = chars
         )
     }

@@ -16,7 +16,6 @@ sealed class GestureAction {
     object DeletePreviousWord : GestureAction()
     object DeleteSingleChar : GestureAction()
     object FinishSwipeDelete : GestureAction()
-    data class LongPressPopup(val variants: List<String>) : GestureAction()
 }
 
 class KeyboardGestureController {

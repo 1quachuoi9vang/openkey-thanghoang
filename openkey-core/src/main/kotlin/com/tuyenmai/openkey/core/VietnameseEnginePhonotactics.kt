@@ -620,7 +620,6 @@ fun VietnameseEngineState.insertAOE(data: UShort, caps: Boolean) {
 }
 
 fun VietnameseEngineState.insertW(data: UShort, caps: Boolean) {
-    isRestoredW = false
     findAndCalculateVowel()
     val vsi = vowelStartIndex
     val vei = vowelEndIndex
@@ -645,7 +644,7 @@ fun VietnameseEngineState.insertW(data: UShort, caps: Boolean) {
                 val mask = if (autoTone) 0xFFFFFFFFu else STANDALONE_MASK.inv()
                 hookOutput.charData[index - 1 - ii] = GET(typingWord[ii]) and mask
             }
-            if (!autoTone) { isRestoredW = true; tempDisableKey = true }
+            if (!autoTone) tempDisableKey = true
         } else {
             hookOutput.code = HookCodeState.WILL_PROCESS
             val ch0 = CHR(vsi)
@@ -699,11 +698,9 @@ fun VietnameseEngineState.insertW(data: UShort, caps: Boolean) {
                     }
                     hookOutput.code = if (ch == KEY_U) HookCodeState.WILL_PROCESS else HookCodeState.RESTORE
                     typingWord[ii] = (if (ch == KEY_U) KEY_W else KEY_O).toUInt() or (if (typingWord[ii].isCaps) CAPS_MASK else 0u)
-                    if (ch == KEY_O) isRestoredW = true
                 } else {
                     hookOutput.code = HookCodeState.RESTORE
                     typingWord[ii] = typingWord[ii] and TONEW_MASK.inv()
-                    isRestoredW = true
                 }
                 tempDisableKey = true
             } else {

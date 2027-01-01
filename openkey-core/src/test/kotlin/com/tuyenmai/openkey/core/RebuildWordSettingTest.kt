@@ -47,10 +47,7 @@ class RebuildWordSettingTest {
     @Test
     fun `each mode times only its own in-word keys`() {
         val engine = VietnameseEngineState(WordStateMode.LEGACY).apply { initEngine() }
-        fun type(keys: String) = keys.forEach { ch ->
-            val (code, caps) = if (ch == ' ') VietnameseData.KEY_SPACE to 0 else VietnameseData.charToKeyCode(ch).let { it.first.toUShort() to it.second }
-            engine.handleKeyEvent(code, caps)
-        }
+        fun type(keys: String) = keys.forEach { engine.press(it) }
         assertNull(engine.keyTimings(WordStateMode.LEGACY))
         type("tieengs ")
         assertEquals(7, engine.keyTimings(WordStateMode.LEGACY)?.keyCount)

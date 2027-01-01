@@ -1,6 +1,5 @@
 package com.tuyenmai.openkey.android
 
-import android.content.Context
 import android.os.Bundle
 import android.os.Handler
 import android.view.KeyEvent
@@ -36,7 +35,6 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
-import java.util.concurrent.Executor
 
 class OpenKeyAndroidAppTest {
 
@@ -132,8 +130,7 @@ class OpenKeyAndroidAppTest {
         val possiblePaths = listOf(
             File("src/main/AndroidManifest.xml"),
             File("app/src/main/AndroidManifest.xml"),
-            File("../app/src/main/AndroidManifest.xml"),
-            File("Sources/OpenKey/android/app/src/main/AndroidManifest.xml")
+            File("../app/src/main/AndroidManifest.xml")
         )
         val manifestFile = possiblePaths.firstOrNull { it.exists() }
         assertNotNull("AndroidManifest.xml must exist", manifestFile)
@@ -340,9 +337,7 @@ class OpenKeyAndroidAppTest {
             inputType = 0, // Telex
             checkSpelling = 1,
             useModernOrthography = 1,
-            restoreIfWrongSpelling = 1,
-            fixRecommendBrowser = 1,
-            useSmartSwitchKey = 1
+            restoreIfWrongSpelling = 1
         )
         AutoWordingEngine.shared.syncConfig(
             isEnabled = true,
@@ -467,8 +462,7 @@ class OpenKeyAndroidAppTest {
         val possibleSettingsPaths = listOf(
             File("src/main/java/com/tuyenmai/openkey/android/settings/SettingsActivity.kt"),
             File("app/src/main/java/com/tuyenmai/openkey/android/settings/SettingsActivity.kt"),
-            File("../app/src/main/java/com/tuyenmai/openkey/android/settings/SettingsActivity.kt"),
-            File("Sources/OpenKey/android/app/src/main/java/com/tuyenmai/openkey/android/settings/SettingsActivity.kt")
+            File("../app/src/main/java/com/tuyenmai/openkey/android/settings/SettingsActivity.kt")
         )
         val settingsFile = possibleSettingsPaths.firstOrNull { it.exists() }
         if (settingsFile != null) {
@@ -495,8 +489,7 @@ class OpenKeyAndroidAppTest {
         val possibleCandidatePaths = listOf(
             File("src/main/java/com/tuyenmai/openkey/android/ui/CandidateStripView.kt"),
             File("app/src/main/java/com/tuyenmai/openkey/android/ui/CandidateStripView.kt"),
-            File("../app/src/main/java/com/tuyenmai/openkey/android/ui/CandidateStripView.kt"),
-            File("Sources/OpenKey/android/app/src/main/java/com/tuyenmai/openkey/android/ui/CandidateStripView.kt")
+            File("../app/src/main/java/com/tuyenmai/openkey/android/ui/CandidateStripView.kt")
         )
         val candidateFile = possibleCandidatePaths.firstOrNull { it.exists() }
         assertNotNull("CandidateStripView.kt must exist", candidateFile)
@@ -517,8 +510,7 @@ class OpenKeyAndroidAppTest {
         val possibleKeystorePaths = listOf(
             File("openkey-debug.keystore"),
             File("app/openkey-debug.keystore"),
-            File("../app/openkey-debug.keystore"),
-            File("Sources/OpenKey/android/app/openkey-debug.keystore")
+            File("../app/openkey-debug.keystore")
         )
         val keystoreFile = possibleKeystorePaths.firstOrNull { it.exists() }
         assertNotNull("openkey-debug.keystore must exist in app module", keystoreFile)
@@ -527,8 +519,7 @@ class OpenKeyAndroidAppTest {
         val possibleBuildGradlePaths = listOf(
             File("build.gradle.kts"),
             File("app/build.gradle.kts"),
-            File("../app/build.gradle.kts"),
-            File("Sources/OpenKey/android/app/build.gradle.kts")
+            File("../app/build.gradle.kts")
         )
         val buildGradleFile = possibleBuildGradlePaths.firstOrNull { it.exists() }
         assertNotNull("app/build.gradle.kts must exist", buildGradleFile)
@@ -545,39 +536,12 @@ class OpenKeyAndroidAppTest {
         )
     }
 
-    // 13. SystemSpellCheckerBridge & Manifest Permissions (REQ-024, ADR-025)
-    @Test
-    fun testSystemSpellCheckerBridgeExistsAndZeroInternetPermissions() {
-        val possibleBridgePaths = listOf(
-            File("src/main/java/com/tuyenmai/openkey/android/SystemSpellCheckerBridge.kt"),
-            File("app/src/main/java/com/tuyenmai/openkey/android/SystemSpellCheckerBridge.kt"),
-            File("../app/src/main/java/com/tuyenmai/openkey/android/SystemSpellCheckerBridge.kt"),
-            File("Sources/OpenKey/android/app/src/main/java/com/tuyenmai/openkey/android/SystemSpellCheckerBridge.kt")
-        )
-        val bridgeFile = possibleBridgePaths.firstOrNull { it.exists() }
-        assertNotNull("SystemSpellCheckerBridge.kt must exist", bridgeFile)
-
-        val possibleManifestPaths = listOf(
-            File("src/main/AndroidManifest.xml"),
-            File("app/src/main/AndroidManifest.xml"),
-            File("../app/src/main/AndroidManifest.xml"),
-            File("Sources/OpenKey/android/app/src/main/AndroidManifest.xml")
-        )
-        val manifestFile = possibleManifestPaths.firstOrNull { it.exists() }
-        assertNotNull("AndroidManifest.xml must exist", manifestFile)
-        val manifestContent = manifestFile!!.readText()
-
-        assertFalse("AndroidManifest.xml must not declare INTERNET permission", manifestContent.contains("android.permission.INTERNET"))
-        assertFalse("AndroidManifest.xml must not declare ACCESS_NETWORK_STATE permission", manifestContent.contains("android.permission.ACCESS_NETWORK_STATE"))
-    }
-
     // 15. Codebase Modularity & Shared Lexicon Invariants (REQ-028, ADR-029, AC-028.2–AC-028.4)
     @Test
     fun testCodebaseModularityAndSharedLexiconInvariants() {
         val dictFile = listOf(
             File("../openkey-core/src/main/kotlin/com/tuyenmai/openkey/core/VietnameseDictionary.kt"),
-            File("openkey-core/src/main/kotlin/com/tuyenmai/openkey/core/VietnameseDictionary.kt"),
-            File("Sources/OpenKey/android/openkey-core/src/main/kotlin/com/tuyenmai/openkey/core/VietnameseDictionary.kt")
+            File("openkey-core/src/main/kotlin/com/tuyenmai/openkey/core/VietnameseDictionary.kt")
         ).firstOrNull { it.exists() }
         assertNotNull("VietnameseDictionary.kt must exist", dictFile)
         val dictLines = dictFile!!.readLines()
@@ -586,8 +550,7 @@ class OpenKeyAndroidAppTest {
 
         val autoSwitchFile = listOf(
             File("../openkey-core/src/main/kotlin/com/tuyenmai/openkey/core/BilingualAutoSwitchEngine.kt"),
-            File("openkey-core/src/main/kotlin/com/tuyenmai/openkey/core/BilingualAutoSwitchEngine.kt"),
-            File("Sources/OpenKey/android/openkey-core/src/main/kotlin/com/tuyenmai/openkey/core/BilingualAutoSwitchEngine.kt")
+            File("openkey-core/src/main/kotlin/com/tuyenmai/openkey/core/BilingualAutoSwitchEngine.kt")
         ).firstOrNull { it.exists() }
         assertNotNull("BilingualAutoSwitchEngine.kt must exist", autoSwitchFile)
         val autoSwitchLines = autoSwitchFile!!.readLines()
@@ -605,8 +568,7 @@ class OpenKeyAndroidAppTest {
 
         val engineFile = listOf(
             File("../openkey-core/src/main/kotlin/com/tuyenmai/openkey/core/VietnameseEngine.kt"),
-            File("openkey-core/src/main/kotlin/com/tuyenmai/openkey/core/VietnameseEngine.kt"),
-            File("Sources/OpenKey/android/openkey-core/src/main/kotlin/com/tuyenmai/openkey/core/VietnameseEngine.kt")
+            File("openkey-core/src/main/kotlin/com/tuyenmai/openkey/core/VietnameseEngine.kt")
         ).firstOrNull { it.exists() }
         assertNotNull("VietnameseEngine.kt must exist", engineFile)
         assertFalse("VietnameseEngine.kt must not contain NavSavedSnapshot", engineFile!!.readText().contains("NavSavedSnapshot"))

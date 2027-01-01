@@ -8,30 +8,6 @@ import java.io.File
 
 class VietnameseImeImprovementsTest {
 
-    private class BufferCommitter : TextCommitterTarget {
-        val text = StringBuilder()
-        override fun beginBatchEdit() = true
-        override fun endBatchEdit() = true
-        override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
-            if (beforeLength > 0 && text.isNotEmpty()) {
-                val drop = beforeLength.coerceAtMost(text.length)
-                text.setLength(text.length - drop)
-            }
-            return true
-        }
-        override fun commitText(t: CharSequence, newCursorPosition: Int): Boolean {
-            text.append(t)
-            return true
-        }
-        override fun sendKeyChar(char: Char): Boolean {
-            text.append(char)
-            return true
-        }
-        override fun performEditorAction(actionId: Int) = true
-        override fun moveCursorBy(deltaChars: Int) = true
-        override fun deletePreviousWord(): Boolean = true
-    }
-
     @BeforeEach
     fun setUp() {
         resetEngineDefaults(enableAutoWording = true)
@@ -51,8 +27,6 @@ class VietnameseImeImprovementsTest {
             checkSpelling = 1,
             useModernOrthography = 1,
             restoreIfWrongSpelling = 1,
-            fixRecommendBrowser = 1,
-            useSmartSwitchKey = 1,
             bilingualAutoRestore = 1,
             standaloneW = 1,
             quickTelex = 0,
@@ -116,7 +90,7 @@ class VietnameseImeImprovementsTest {
     fun `test English mode honors AutoWordingConfig flags and expands custom shorthands`() {
         val storage = InMemoryKeyValueStorage()
         val store = OpenKeySettingsStore(storage).apply { language = 0 }
-        val committer = BufferCommitter()
+        val committer = MockTextCommitterTarget()
         val controller = KeyboardSessionController(
             settingsStore = store,
             committer = committer,
@@ -144,12 +118,12 @@ class VietnameseImeImprovementsTest {
         controller.onKeyAction(KeyAction.Space)
         assertEquals(
             "teh ",
-            committer.text.toString(),
+            committer.textBuffer.toString(),
             "English mode must not rewrite 'teh ' when grammarRepairEnabled == false"
         )
 
         // 2. Enable shorthandExpansion in English mode -> "brb " -> "be right back ", "Brb " -> "Be right back "
-        committer.text.setLength(0)
+        committer.reset()
         AutoWordingEngine.shared.customShorthands = mutableMapOf("brb" to "be right back")
         for (ch in "Brb") {
             controller.onKeyAction(KeyAction.CommitChar(ch.toString()))
@@ -157,7 +131,7 @@ class VietnameseImeImprovementsTest {
         controller.onKeyAction(KeyAction.Space)
         assertEquals(
             "Be right back ",
-            committer.text.toString(),
+            committer.textBuffer.toString(),
             "English mode must expand custom shorthand preserving Title Case"
         )
     }
@@ -172,7 +146,7 @@ class VietnameseImeImprovementsTest {
             language = 1
             useSmartSwitchKey = false
         }
-        val committer = BufferCommitter()
+        val committer = MockTextCommitterTarget()
         val controller = KeyboardSessionController(
             settingsStore = store,
             committer = committer,
@@ -186,7 +160,7 @@ class VietnameseImeImprovementsTest {
             if (ch == ' ') controller.onKeyAction(KeyAction.Space)
             else controller.onKeyAction(KeyAction.CommitChar(ch.toString()))
         }
-        assertEquals("this is good ", committer.text.toString())
+        assertEquals("this is good ", committer.textBuffer.toString())
         assertEquals(
             1,
             controller.editorUiState.language,
@@ -213,7 +187,7 @@ class VietnameseImeImprovementsTest {
     // -------------------------------------------------------------------------
     @Test
     fun `test bilingual mid-word consonant escape and ness less morphology`() {
-        val committer = BufferCommitter()
+        val committer = MockTextCommitterTarget()
         val controller = KeyboardSessionController(
             committer = committer,
             autoWordingEngine = AutoWordingEngine.shared
@@ -234,13 +208,13 @@ class VietnameseImeImprovementsTest {
         )
 
         for ((typed, expected) in cases) {
-            committer.text.setLength(0)
+            committer.reset()
             controller.onStartInput(EditorContext(packageName = "com.chrome"))
             for (ch in typed) {
                 if (ch == ' ') controller.onKeyAction(KeyAction.Space)
                 else controller.onKeyAction(KeyAction.CommitChar(ch.toString()))
             }
-            assertEquals(expected, committer.text.toString(), "Typing '$typed' in VI Telex mode must output '$expected'")
+            assertEquals(expected, committer.textBuffer.toString(), "Typing '$typed' in VI Telex mode must output '$expected'")
         }
     }
 
@@ -257,7 +231,7 @@ class VietnameseImeImprovementsTest {
         }
 
         // 2. Live typing: "guns " stays "guns " (not "gún "), and "cuownf " repairs to "cường " (not "cườn ")
-        val committer = BufferCommitter()
+        val committer = MockTextCommitterTarget()
         val controller = KeyboardSessionController(
             committer = committer,
             autoWordingEngine = AutoWordingEngine.shared
@@ -267,15 +241,15 @@ class VietnameseImeImprovementsTest {
             if (ch == ' ') controller.onKeyAction(KeyAction.Space)
             else controller.onKeyAction(KeyAction.CommitChar(ch.toString()))
         }
-        assertEquals("guns ", committer.text.toString(), "'guns ' must restore to English 'guns ' instead of fake 'gún '")
+        assertEquals("guns ", committer.textBuffer.toString(), "'guns ' must restore to English 'guns ' instead of fake 'gún '")
 
-        committer.text.setLength(0)
+        committer.reset()
         controller.onStartInput(EditorContext(packageName = "com.zalo"))
         for (ch in "cuownf ") {
             if (ch == ' ') controller.onKeyAction(KeyAction.Space)
             else controller.onKeyAction(KeyAction.CommitChar(ch.toString()))
         }
-        assertEquals("vườn ", committer.text.toString(), "'cuownf ' must repair to real 'vườn ' (c/v neighbor) instead of fake 'cườn '")
+        assertEquals("vườn ", committer.textBuffer.toString(), "'cuownf ' must repair to real 'vườn ' (c/v neighbor) instead of fake 'cườn '")
         assertTrue(
             dict.findVietnameseSpatialCandidates("cuownf", "cườn", limit = 6).contains("cường"),
             "Spatial candidates for 'cuownf' must include 'cường'"
@@ -286,13 +260,13 @@ class VietnameseImeImprovementsTest {
             "Contextual spatial candidate for 'cuownf' after 'tăng' must rank 'cường' #1"
         )
 
-        committer.text.setLength(0)
+        committer.reset()
         controller.onStartInput(EditorContext(packageName = "com.zalo"))
         for (ch in "tawng cuownf ") {
             if (ch == ' ') controller.onKeyAction(KeyAction.Space)
             else controller.onKeyAction(KeyAction.CommitChar(ch.toString()))
         }
-        assertEquals("tăng cường ", committer.text.toString(), "'tawng cuownf ' must repair contextually to 'tăng cường '")
+        assertEquals("tăng cường ", committer.textBuffer.toString(), "'tawng cuownf ' must repair contextually to 'tăng cường '")
 
         // 3. Top-3 stem priority ranking for high-frequency Vietnamese stems
         assertTrue(dict.stemToWords["anh"].orEmpty().take(3).contains("ảnh"), "Top 3 for 'anh' must include 'ảnh'")
@@ -395,7 +369,7 @@ class VietnameseImeImprovementsTest {
         assertFalse(store.quickTelexEnabled, "quickTelexEnabled must default to false")
         assertFalse(store.quickConsonantEnabled, "quickConsonantEnabled must default to false")
 
-        val committer = BufferCommitter()
+        val committer = MockTextCommitterTarget()
         val controller = KeyboardSessionController(
             settingsStore = store,
             committer = committer,
@@ -403,13 +377,13 @@ class VietnameseImeImprovementsTest {
         )
 
         fun typePhrase(text: String): String {
-            committer.text.setLength(0)
+            committer.reset()
             controller.onStartInput(EditorContext(packageName = "com.zalo"))
             for (ch in text) {
                 if (ch == ' ') controller.onKeyAction(KeyAction.Space)
                 else controller.onKeyAction(KeyAction.CommitChar(ch.toString()))
             }
-            return committer.text.toString()
+            return committer.textBuffer.toString()
         }
 
         // 1. standaloneWEnabled = false -> initial 'w' stays 'w', while uw/ow/aw modifiers still work
@@ -462,7 +436,7 @@ class VietnameseImeImprovementsTest {
                 this.language = language
                 useSmartSwitchKey = false
             }
-            val committer = BufferCommitter()
+            val committer = MockTextCommitterTarget()
             val controller = KeyboardSessionController(settingsStore = store, committer = committer, autoWordingEngine = AutoWordingEngine.shared)
             controller.onStartInput(EditorContext(packageName = "com.chrome"))
             AutoWordingEngine.shared.syncConfig(isEnabled = true, grammarRepair = true, shorthandExpansion = true, candidateSuggestions = false, doubleSpacePeriod = false)
@@ -470,11 +444,11 @@ class VietnameseImeImprovementsTest {
             for (ch in input) {
                 when (ch) {
                     ' ' -> controller.onKeyAction(KeyAction.Space)
-                    '<' -> { controller.onKeyAction(KeyAction.Backspace); seen.add(committer.text.toString()) }
+                    '<' -> { controller.onKeyAction(KeyAction.Backspace); seen.add(committer.textBuffer.toString()) }
                     else -> controller.onKeyAction(KeyAction.CommitChar(ch.toString()))
                 }
             }
-            return seen + committer.text.toString()
+            return seen + committer.textBuffer.toString()
         }
 
         assertEquals(listOf("teh", "te", "te"), run(0, "teh <<"))

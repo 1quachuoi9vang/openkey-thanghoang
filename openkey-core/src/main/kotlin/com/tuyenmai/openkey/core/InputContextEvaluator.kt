@@ -20,7 +20,6 @@ data class InputEvaluation(
 object InputContextEvaluator {
     const val TYPE_MASK_CLASS = 0x0000000f
     const val TYPE_MASK_VARIATION = 0x00000ff0
-    const val TYPE_MASK_FLAGS = 0x00fff000
 
     const val TYPE_CLASS_TEXT = 1
     const val TYPE_CLASS_NUMBER = 2

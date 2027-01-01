@@ -21,15 +21,6 @@ data class EditorUiState(
 )
 
 /**
- * Result of onKeyPress invocation for touch/test session tracking.
- */
-data class KeyPressSessionResult(
-    val success: Boolean = true,
-    val isBypassed: Boolean = false,
-    val text: String = ""
-)
-
-/**
  * Unified 120Hz session coordinator in :openkey-core (REQ-011, REQ-012, REQ-017, ADR-011, ADR-012, ADR-017).
  * Centralizes keystroke routing, EditorInfo evaluation, SmartSwitchStore per-app language,
  * BatchReplacementCoordinator atomic commits, candidate selection for touch inputs, and diagnostic logging.
@@ -249,20 +240,6 @@ class KeyboardSessionController(
             _canDoubleSpacePeriod = false
         }
         return resetOccurred
-    }
-
-    /**
-     * Convenience key press entry point with secure-field redaction (REQ-017, ADR-017).
-     */
-    fun onKeyPress(label: String): KeyPressSessionResult {
-        if (editorUiState.isSecureField) {
-            logger.log(LogSubsystem.SESSION) { "Secure input active — keystroke redacted, bypassing IME" }
-            val res = onKeyAction(KeyAction.CommitChar(label))
-            return KeyPressSessionResult(success = res, isBypassed = true, text = label)
-        }
-        val res = onKeyAction(KeyAction.CommitChar(label))
-        logger.log(LogSubsystem.ENGINE) { "Processed key press (composing=${_composingWord.length})" }
-        return KeyPressSessionResult(success = res, isBypassed = editorUiState.bypassVietnamese, text = label)
     }
 
     /**
