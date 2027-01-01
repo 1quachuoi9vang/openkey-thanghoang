@@ -466,7 +466,7 @@ class VietnameseDictionary private constructor() {
     fun isEnglishPriorityWord(rawAscii: String): Boolean = englishPriorityWords.contains(rawAscii.lowercase())
 
     fun isEnglishWord(lower: String): Boolean {
-        if (englishWords.contains(lower)) return true
+        if (englishWords.contains(lower) || VietnameseDictionaryCorpus.englishKnownWords.contains(lower)) return true
         if (lower.length < 3 || isValidVietnameseSyllable(lower) || validTelexKeys.contains(lower)) return false
         fun checkStem(s: String) = englishWords.contains(s) || (s.length >= 3 && s[s.length - 1] == s[s.length - 2] && englishWords.contains(s.dropLast(1)))
         if ((lower.endsWith("ness") || lower.endsWith("less")) && lower.length > 6) {

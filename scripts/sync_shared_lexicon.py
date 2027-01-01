@@ -72,6 +72,7 @@ def load_shared_data(repo_root):
     en_lookback = []
     en_extra = []
     en_keep = []
+    en_known = []
     en_ranked = []
     for parts in read_tsv_rows(english_words_file):
         if len(parts) >= 2:
@@ -85,6 +86,8 @@ def load_shared_data(repo_root):
                 en_extra.append(word)
             elif cat == "keep":
                 en_keep.append(word)
+            elif cat == "known":
+                en_known.append(word)
             elif cat == "ranked":
                 en_ranked.append(word)
 
@@ -130,6 +133,7 @@ def load_shared_data(repo_root):
         "en_lookback": en_lookback,
         "en_extra": en_extra,
         "en_keep": en_keep,
+        "en_known": en_known,
         "en_ranked": en_ranked,
         "en_bigrams": en_bigrams,
         "vi_typo": vi_typo,
@@ -192,6 +196,14 @@ def generate_kotlin_code(data):
 
     lines.append("    val baseKeepWords: Set<String> = setOf(")
     for chunk in chunk_list(data["en_keep"], 15):
+        items_str = ", ".join(f'"{w}"' for w in chunk)
+        lines.append(f"        {items_str},")
+    lines.append("    )")
+    lines.append("")
+
+    lines.append("    /** Real words that are kept when typed but never offered as a correction or suggestion. */")
+    lines.append("    val englishKnownWords: Set<String> = setOf(")
+    for chunk in chunk_list(data["en_known"], 15):
         items_str = ", ".join(f'"{w}"' for w in chunk)
         lines.append(f"        {items_str},")
     lines.append("    )")
