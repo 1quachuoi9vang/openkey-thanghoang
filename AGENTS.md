@@ -9,11 +9,11 @@ OpenKey Android is a 100% offline, privacy-first Vietnamese + English Input Meth
 | Path | Target / Module | Description |
 | :--- | :--- | :--- |
 | `openkey-core/` | `:openkey-core` (Pure JVM Kotlin) | Zero-Android-dependency Vietnamese engine (`VietnameseEngine.kt`, `VietnameseEnginePhonotactics.kt`), bilingual auto-switch (`BilingualAutoSwitchEngine.kt`), live candidate ranking (`AutoWordingEngine.kt`), dictionary & 6-class spatial typo repair (`VietnameseDictionary.kt`), generated corpus (`VietnameseDictionaryCorpus.kt`), large-screen One UI layout geometry (`PhoneLayoutMetrics.kt`, `KeyboardLayoutDefinition.kt`), gesture controller (`KeyboardGestureController.kt`), session controller (`KeyboardSessionController.kt`), per-app language store (`SmartSwitchStore.kt`), settings (`OpenKeySettingsStore.kt`), localization (`OpenKeyL10n.kt`), and logger (`OpenKeyLogger.kt`). |
-| `app/` | `:app` (Android IME + Compose UI) | Direct-Boot-aware `OpenKeyImeService.kt`, `InputConnectionCommitter.kt`, `SystemSpellCheckerBridge.kt`, `ImeComposeLifecycleOwner.kt`, 120Hz Jetpack Compose keyboard UI (`KeyboardScreen.kt`, `CandidateStripView.kt`, `KeyButton.kt`), `SettingsActivity.kt`, and persistent signing keystore (`app/openkey-debug.keystore`). |
+| `app/` | `:app` (Android IME + Compose UI) | Direct-Boot-aware `OpenKeyImeService.kt`, `InputConnectionCommitter.kt`, `SystemSpellCheckerBridge.kt`, `ImeComposeLifecycleOwner.kt`, 120Hz Jetpack Compose keyboard UI (`KeyboardScreen.kt`, `CandidateStripView.kt`, `KeyButton.kt`), `SettingsActivity.kt`, the public debug-only keystore (`app/openkey-debug.keystore`), and the release signing lineage (`app/openkey-release.lineage`, certificates only). |
 | `shared-data/` | Single-Source Lexicon (`1` entry/line) | Canonical lexical data: `vietnamese_syllables.txt`, `vietnamese_priorities.tsv`, `vietnamese_compound_bigrams.tsv`, `english_words.tsv`, `english_next_word_bigrams.tsv`, and `typo_and_grammar_rules.tsv`. |
 | `scripts/sync_shared_lexicon.py` | Lexicon Code Generator | Deterministic generator (`--write`) and CI drift verifier (`--check`) that compiles `shared-data/*` into `VietnameseDictionaryCorpus.kt`. |
 | `scripts/setup_remote_vm.sh` | Remote Linux VM Bootstrap | Configures `rtk`, `gh`, and JVM proxy SSL truststore (`JAVA_TOOL_OPTIONS`) on Antigravity Remote Linux VMs (`JDK 17`). |
-| `.github/workflows/android-ci.yml` | Cloud CI/CD & APK Publisher | Runs `sync_shared_lexicon.py --check`, executes all `84` unit tests (`:openkey-core:test` + `:app:testDebugUnitTest`), builds the signed APK (`:app:assembleDebug`), and uploads `OpenKey-Android.apk` to a private draft release `v1.0.<versionCode>`, pinned to the built commit, on every push to `main`/`master`. Publishing the draft creates the tag; `v*` tag pushes do not trigger a build. |
+| `.github/workflows/android-ci.yml` | Cloud CI/CD & APK Publisher | Runs `sync_shared_lexicon.py --check`, executes all `84` unit tests (`:openkey-core:test` + `:app:testDebugUnitTest`), builds the debug and unsigned release APKs, and tests `scripts/release_signing.sh` with throwaway keys. On the default branch, a separate job in the `release` environment signs the release APK and uploads `OpenKey-Android.apk` to a private draft release `v1.0.<versionCode>`, pinned to the built commit, on every push to `main`/`master`. Publishing the draft creates the tag; `v*` tag pushes do not trigger a build. |
 
 ---
 
@@ -33,7 +33,7 @@ OpenKey Android is a 100% offline, privacy-first Vietnamese + English Input Meth
 
    ./gradlew :openkey-core:test --no-daemon
    ```
-3. **Full Android Unit Test Suite + Signed APK Assembly (`84` tests — requires JDK 17+ + Android SDK `platforms;android-35`)**:
+3. **Full Android Unit Test Suite + Debug APK Assembly (`84` tests — requires JDK 17+ + Android SDK `platforms;android-35`)**:
    ```bash
    ./gradlew :openkey-core:test :app:testDebugUnitTest :app:assembleDebug --no-daemon
    ```
@@ -50,7 +50,9 @@ OpenKey Android is a 100% offline, privacy-first Vietnamese + English Input Meth
    - `app/src/main/AndroidManifest.xml` must **never** declare `android.permission.INTERNET` or `android.permission.ACCESS_NETWORK_STATE`.
    - `OpenKeyImeService` must remain `android:directBootAware="true"` using device-protected storage (`createDeviceProtectedStorageContext()`).
 2. **Persistent APK Signing & Monotonic Version Code (`REQ-022`, `ADR-023`)**:
-   - All builds (local and CI) must sign with `app/openkey-debug.keystore` and compute `versionCode` monotonically from `git rev-list --count HEAD` (with `fetch-depth: 0` in CI) so users can install new APKs over existing installs without `"App not installed as package conflicts with an existing package"`.
+   - `app/openkey-debug.keystore` is public. It signs debug builds only (`applicationIdSuffix = ".debug"`); `:app:assembleRelease` output must stay unsigned in Gradle.
+   - **Release signing**: CI signs with the private release key through `scripts/release_signing.sh`, using the `release` environment secrets `RELEASE_KEYSTORE_BASE64`, `RELEASE_KEYSTORE_PASSWORD` and `RELEASE_KEY_ALIAS`. `app/openkey-release.lineage` links the old public certificate to the release certificate, so existing installs update in place. Keep `--rotation-min-sdk-version 28`: without it, Android 10–12L keeps accepting the public key. Never commit the release keystore, and never grant the old certificate the rollback capability.
+   - Compute `versionCode` monotonically from `git rev-list --count HEAD` (with `fetch-depth: 0` in CI) so updates install over existing copies.
 3. **Zero-Underline Atomic Direct Replacement (`REQ-005`, `ADR-005`)**:
    - Never use `InputConnection.setComposingText` by default. Commit keystroke mutations atomically via `beginBatchEdit()` -> `deleteSurroundingText(backspaceCount, 0)` -> `commitText(committedText, 1)` -> `endBatchEdit()` (`BatchReplacementCoordinator.kt` / `InputConnectionCommitter.kt`).
 4. **120Hz Hot-Path Latency, Commit-First Execution & Concurrency Safety (`REQ-011`–`REQ-015`, `REQ-028`, `ADR-011`–`ADR-014`, `ADR-029`)**:
