@@ -9,20 +9,6 @@ data class PreviousWordEntry(
     var trailingSpaces: Int = 1
 )
 
-data class AutoRestoreUndoSnapshot(
-    var originalComposedString: String,
-    var originalTypingWord: List<UInt>,
-    var originalIndex: Int,
-    var originalKeyStates: List<UInt>,
-    var originalStateIndex: Int,
-    var replacedLengthOnScreen: Int,
-    var rawLowerWord: String,
-    var trailingCount: Int = 1,
-    val precedingText: String = "",
-    val precedingWords: List<PreviousWordEntry>? = null,
-    val originalWordStartOk: Boolean = true
-)
-
 object BilingualAutoSwitchEngine {
 
     fun stringToTargetKeys(str: String): List<UInt> {
@@ -102,15 +88,15 @@ object BilingualAutoSwitchEngine {
             return false
         }
 
-        state.undoneRawWord?.let { locked ->
+        state.wordEndUndo.lockedWord?.lowercase()?.let { locked ->
             if (locked == fullRawLower || locked == stdRawLower) {
-                if (breakKeyCode == KEY_SPACE) state.undoneRawWord = null
+                if (breakKeyCode == KEY_SPACE) state.wordEndUndo.unlock()
                 // The kept word is not recorded, so older entries no longer describe the text adjacent to the cursor.
                 state.previousWords.clear()
                 state.consecutiveEnglishWordCount = 0
                 return false
             }
-            state.undoneRawWord = null
+            state.wordEndUndo.unlock()
         }
 
         val singleToneLower = if (fullRawLower.isNotEmpty()) fullRawLower.dropLast(1) else ""
@@ -136,23 +122,42 @@ object BilingualAutoSwitchEngine {
         if (tryRewriteTwoWordLookback(state, breakKeyCode, currentIsEnglish, shouldRestore, targetKeys, fullKeys, handleCode, dict)) return true
 
         if (shouldRestore) {
-            return emitHookReplacement(state, handleCode, targetKeys, replacementWord, composed, composedLower, fullRawStr, fullRawLower, breakKeyCode, dict)
+            return emitHookReplacement(state, handleCode, targetKeys, breakKeyCode, dict)
         } else {
             recordWordInSlidingWindow(state, breakKeyCode, composed, fullRawStr, stdRawKeys, fullKeys, hasAnyDiacritic, composedLower, fullRawLower, dict)
             return false
         }
     }
 
-    /** Must run before a multi-word rewrite mutates [state]; `startIdx` is the first rewritten preceding word. */
-    private fun multiWordUndoSnapshot(state: VietnameseEngineState, startIdx: Int, rewrittenLength: Int, fullRawLower: String): AutoRestoreUndoSnapshot? {
+    /**
+     * Captures the span a conversion is about to replace, starting at preceding word [startIdx]; must run before the
+     * conversion mutates [state]. Null when the original span would not fit the output buffer.
+     */
+    private fun captureWordEnd(state: VietnameseEngineState, startIdx: Int = state.previousWords.size): WordEndUndo? {
         val preceding = state.previousWords.drop(startIdx).joinToString("") { it.composedString + " " }
         if (preceding.length + state.index > state.hookOutput.charData.size) return null
-        return AutoRestoreUndoSnapshot(
-            originalComposedString = "", originalTypingWord = state.typingWord.slice(0 until state.index),
-            originalIndex = state.index, originalKeyStates = state.keyStates.slice(0 until state.stateIndex),
-            originalStateIndex = state.stateIndex, replacedLengthOnScreen = rewrittenLength + 1,
-            rawLowerWord = fullRawLower, precedingText = preceding,
-            precedingWords = state.previousWords.map { it.copy() }, originalWordStartOk = state.wordStartOk
+        val keyStates = state.keyStates.slice(0 until state.stateIndex)
+        return WordEndUndo(
+            before = preceding + state.getComposedWordInternal(), after = "",
+            rawWord = keysToString(keyStates), wordStartOk = state.wordStartOk,
+            engine = EngineWordSnapshot(
+                typingWord = state.typingWord.slice(0 until state.index),
+                keyStates = keyStates,
+                previousWords = state.previousWords.map { it.copy() },
+                typingStateCount = state.typingStates.size
+            )
+        )
+    }
+
+    /** Arms [captured] with the emitted output; a break key that commits no character cannot be undone by backspace. */
+    private fun armWordEndUndo(state: VietnameseEngineState, captured: WordEndUndo?, breakKeyCode: UShort) {
+        val separator = VietnameseData.keyCodeToCharacter(breakKeyCode.toUInt() or (if (state.isCaps) CAPS_MASK else 0u))
+        if (captured == null || separator == 0.toUShort()) return
+        state.wordEndUndo.arm(
+            WordEndUndo(
+                before = captured.before, after = state.pendingOutputText() + separator.toInt().toChar(),
+                rawWord = captured.rawWord, wordStartOk = captured.wordStartOk, engine = captured.engine
+            )
         )
     }
 
@@ -193,7 +198,7 @@ object BilingualAutoSwitchEngine {
             val targetWord = prev.rawString
             val totalBs = prev.composedString.length + 1 + state.index
             val keys = stringToTargetKeys(targetWord)
-            state.autoRestoreUndoState = multiWordUndoSnapshot(state, state.previousWords.size - 1, keys.size, fullRawLower)
+            val captured = captureWordEnd(state, state.previousWords.size - 1)
             state.hookOutput.code = handleCode
             state.hookOutput.backspaceCount = totalBs.coerceAtMost(255)
             state.hookOutput.newCharCount = keys.size.coerceAtMost(state.maxBuff)
@@ -205,6 +210,7 @@ object BilingualAutoSwitchEngine {
             }
             state.index = state.hookOutput.newCharCount
             state.stateIndex = state.index
+            armWordEndUndo(state, captured, breakKeyCode)
             state.previousWords[state.previousWords.size - 1].composedString = targetWord
             state.previousWords[state.previousWords.size - 1].wasRestoredToEnglish = true
             state.tempDisableKey = false
@@ -247,7 +253,7 @@ object BilingualAutoSwitchEngine {
             val combined = "$finalPrev $finalCur"
             val totalBs = state.index + 1 + prevWord.length
             val keys = stringToTargetKeys(combined)
-            state.autoRestoreUndoState = multiWordUndoSnapshot(state, state.previousWords.size - 1, keys.size, fullRawLower)
+            val captured = captureWordEnd(state, state.previousWords.size - 1)
 
             state.hookOutput.code = handleCode
             state.hookOutput.backspaceCount = totalBs.coerceAtMost(255)
@@ -256,6 +262,7 @@ object BilingualAutoSwitchEngine {
                 val k = keys[i]
                 state.hookOutput.charData[state.hookOutput.newCharCount - 1 - i] = if ((k and PURE_CHARACTER_MASK) != 0u) k else state.GET(k)
             }
+            armWordEndUndo(state, captured, breakKeyCode)
             state.previousWords[state.previousWords.size - 1].composedString = finalPrev
             state.previousWords[state.previousWords.size - 1].rawString = finalPrev
             state.previousWords.add(
@@ -488,7 +495,7 @@ object BilingualAutoSwitchEngine {
             }
         }
         val startIdx = firstRewriteIdx ?: return false
-        val undoSnapshot = multiWordUndoSnapshot(state, startIdx, 0, keysToString(fullKeys).lowercase())
+        val captured = captureWordEnd(state, startIdx)
         val newlyRestoredPrev = (startIdx until state.previousWords.size).count { !state.previousWords[it].wasRestoredToEnglish }
         var totalBackspace = state.index
         val combinedRawKeys = mutableListOf<UInt>()
@@ -502,7 +509,6 @@ object BilingualAutoSwitchEngine {
         val curKeys = if (shouldRestore) targetKeys else fullKeys
         combinedRawKeys.addAll(curKeys)
         if (combinedRawKeys.size > 31) return false
-        state.autoRestoreUndoState = undoSnapshot?.copy(replacedLengthOnScreen = combinedRawKeys.size + 1)
 
         state.hookOutput.code = handleCode
         state.hookOutput.backspaceCount = totalBackspace.coerceAtMost(255)
@@ -515,6 +521,7 @@ object BilingualAutoSwitchEngine {
                 else -> state.GET(k)
             }
         }
+        armWordEndUndo(state, captured, breakKeyCode)
         for (i in 0 until curKeys.size.coerceAtMost(state.maxBuff)) {
             state.typingWord[i] = curKeys[i]; state.keyStates[i] = curKeys[i]
         }
@@ -531,15 +538,9 @@ object BilingualAutoSwitchEngine {
 
     private fun emitHookReplacement(
         state: VietnameseEngineState, handleCode: Int, targetKeys: List<UInt>,
-        replacementWord: String?, composed: String, composedLower: String,
-        fullRawStr: String, fullRawLower: String, breakKeyCode: UShort,
-        dict: VietnameseDictionary
+        breakKeyCode: UShort, dict: VietnameseDictionary
     ): Boolean {
-        val origTypingWord = state.typingWord.slice(0 until state.index)
-        val origKeyStates = state.keyStates.slice(0 until state.stateIndex)
-        val origIndex = state.index
-        val origStateIndex = state.stateIndex
-
+        val captured = captureWordEnd(state)
         state.hookOutput.code = handleCode
         state.hookOutput.backspaceCount = state.index
         state.hookOutput.newCharCount = targetKeys.size.coerceAtMost(state.maxBuff)
@@ -554,20 +555,7 @@ object BilingualAutoSwitchEngine {
         state.tempDisableKey = false
 
         val targetStr = keysToString(targetKeys)
-        val breakChar = VietnameseData.keyCodeToCharacter(breakKeyCode.toUInt() or (if (state.isCaps) CAPS_MASK else 0u))
-        val trailingCount = if (breakChar != 0.toUShort()) 1 else 0
-        val origComposed = if (replacementWord != null && dict.vietnameseTypoCorrections[composedLower] == null &&
-            dict.vietnameseBigramGrammar.values.none { it.endsWith(targetStr.lowercase()) }
-        ) fullRawStr else composed
-
-        state.autoRestoreUndoState = AutoRestoreUndoSnapshot(
-            originalComposedString = origComposed, originalTypingWord = origTypingWord,
-            originalIndex = origIndex, originalKeyStates = origKeyStates,
-            originalStateIndex = origStateIndex, replacedLengthOnScreen = state.hookOutput.newCharCount + trailingCount,
-            rawLowerWord = fullRawLower,
-            trailingCount = trailingCount,
-            originalWordStartOk = state.wordStartOk
-        )
+        armWordEndUndo(state, captured, breakKeyCode)
 
         val isEng = dict.isEnglishWord(targetStr.lowercase()) || dict.englishContractionGrammar.values.contains(targetStr) || targetStr == "I"
         if (breakKeyCode == KEY_SPACE) {
@@ -628,51 +616,47 @@ object BilingualAutoSwitchEngine {
     }
 
     fun handleSingleBackspaceUndo(state: VietnameseEngineState): Boolean {
-        val undo = state.autoRestoreUndoState ?: return false
-        state.autoRestoreUndoState = null
-        val afterSpace = state.spaceCount == 1 && state.specialChar.isEmpty()
-        val afterPunctuation = state.spaceCount == 0 && state.specialChar.size == 1
-        if (undo.trailingCount != 1 || !(afterSpace || afterPunctuation)) return false
-        val targetLen = undo.originalIndex.coerceAtMost(state.maxBuff)
+        val undo = state.wordEndUndo.take() ?: return false
+        val engine = undo.engine ?: return false
         for (i in 0 until state.maxBuff) {
-            state.typingWord[i] = if (i < targetLen) undo.originalTypingWord[i] else KEY_EMPTY.toUInt()
-            state.keyStates[i] = if (i < undo.originalStateIndex) undo.originalKeyStates[i] else KEY_EMPTY.toUInt()
+            state.typingWord[i] = engine.typingWord.getOrElse(i) { KEY_EMPTY.toUInt() }
+            state.keyStates[i] = engine.keyStates.getOrElse(i) { KEY_EMPTY.toUInt() }
         }
-        for (i in state.rawKeyStates.indices) {
-            state.rawKeyStates[i] = if (i < undo.originalStateIndex) undo.originalKeyStates[i] else KEY_EMPTY.toUInt()
-        }
-        state.index = targetLen
-        state.stateIndex = undo.originalStateIndex.coerceAtMost(state.maxBuff)
-        state.rawStateIndex = undo.originalStateIndex.coerceAtMost(state.rawKeyStates.size)
+        for (i in state.rawKeyStates.indices) state.rawKeyStates[i] = engine.keyStates.getOrElse(i) { KEY_EMPTY.toUInt() }
+        state.index = engine.typingWord.size
+        state.stateIndex = engine.keyStates.size
+        state.rawStateIndex = engine.keyStates.size
         state.droppedKeys.clear()
         state.spaceCount = 0
         state.specialChar.clear()
-        state.typingStates.clear()
-        if (undo.precedingWords != null) {
-            state.previousWords.clear()
-            state.previousWords.addAll(undo.precedingWords)
-        } else {
-            state.previousWords.removeLastOrNull()
-        }
+        while (state.typingStates.size > engine.typingStateCount) state.typingStates.removeLast()
+        state.previousWords.clear()
+        state.previousWords.addAll(engine.previousWords)
         state.consecutiveEnglishWordCount = 0
-        state.wordStartOk = undo.originalWordStartOk
-        state.undoneRawWord = keysToString(undo.originalKeyStates).lowercase()
+        state.wordStartOk = undo.wordStartOk
+        state.wordEndUndo.lock(undo.rawWord)
         state.tempDisableKey = false
         if (state.vCheckSpelling != 0) state.checkSpelling()
 
         state.hookOutput.code = HookCodeState.WILL_PROCESS
-        state.hookOutput.backspaceCount = undo.replacedLengthOnScreen.coerceAtMost(255)
-        val prefix = undo.precedingText
-        val totalLen = prefix.length + targetLen
-        state.hookOutput.newCharCount = totalLen
+        state.hookOutput.backspaceCount = undo.after.length
+        state.hookOutput.newCharCount = undo.before.length
         state.hookOutput.extCode = 2
-        for (i in prefix.indices) {
-            state.hookOutput.charData[totalLen - 1 - i] = prefix[i].code.toUInt() or PURE_CHARACTER_MASK
-        }
-        for (i in 0 until targetLen) {
-            state.hookOutput.charData[targetLen - 1 - i] = state.GET(state.typingWord[i])
+        for (i in undo.before.indices) {
+            state.hookOutput.charData[undo.before.length - 1 - i] = undo.before[i].code.toUInt() or PURE_CHARACTER_MASK
         }
         return true
+    }
+
+    /** Shorthand expansion bypasses [evaluateWordBreakRestore], so it arms its own record. Call before clearing [state]. */
+    fun armExpansionUndo(state: VietnameseEngineState, expandedText: String) {
+        val captured = captureWordEnd(state) ?: return
+        state.wordEndUndo.arm(
+            WordEndUndo(
+                before = captured.before, after = expandedText, rawWord = captured.rawWord,
+                wordStartOk = captured.wordStartOk, engine = captured.engine
+            )
+        )
     }
 
     fun handleDoubleSpacePeriod(state: VietnameseEngineState): Boolean {
