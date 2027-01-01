@@ -35,9 +35,6 @@ object BilingualAutoSwitchEngine {
         return sb.toString()
     }
 
-    private fun applyCasing(word: String, isCap: Boolean): String =
-        if (isCap) word.replaceFirstChar { it.uppercase() } else word
-
     fun effectiveLanguagePriority(state: VietnameseEngineState): LanguagePriority {
         val last = state.previousWords.lastOrNull()
         if (last != null) {
@@ -47,6 +44,7 @@ object BilingualAutoSwitchEngine {
         return if (state.vLanguage == 1) LanguagePriority.VIETNAMESE_FIRST else LanguagePriority.ENGLISH_FIRST
     }
 
+    /** Runs [WordEndPolicy] on the finished word and applies the decision. True when the text on screen changes. */
     fun evaluateWordBreakRestore(
         state: VietnameseEngineState,
         breakKeyCode: UShort,
@@ -54,79 +52,99 @@ object BilingualAutoSwitchEngine {
     ): Boolean {
         if (state.index <= 0 || state.stateIndex <= 0) return false
         val dict = VietnameseDictionary.shared
+        val typedKeys = state.rawKeyStates.slice(0 until state.rawStateIndex)
+        val input = wordEndInput(state, breakKeyCode, typedKeys)
+        val decision = WordEndPolicy.decide(input, dict)
 
-        val fullKeys = state.rawKeyStates.slice(0 until state.rawStateIndex)
-        val fullRawStr = keysToString(fullKeys)
-        val fullRawLower = fullRawStr.lowercase()
+        val endsLock = when (decision) {
+            WordEndDecision.Keep(KeepReason.LOCKED) -> breakKeyCode == KEY_SPACE
+            WordEndDecision.Keep(KeepReason.ABBREVIATION) -> false
+            else -> true
+        }
+        if (endsLock) state.wordEndUndo.unlock()
 
-        val stdRawKeys = state.keyStates.slice(0 until state.stateIndex)
-        val stdRawLower = keysToString(stdRawKeys).lowercase()
-
-        var hasAnyDiacritic = false
-        var capitalCount = 0
-        val compChars = StringBuilder()
-        for (i in 0 until state.index) {
-            if (state.typingWord[i].hasAnyDiacritic) hasAnyDiacritic = true
-            if (state.typingWord[i].isCaps) capitalCount++
-            val code = state.GET(state.typingWord[i])
-            val valChar: UShort = if ((code and CHAR_CODE_MASK) != 0u || (code and PURE_CHARACTER_MASK) != 0u) {
-                (code and 0xFFFFu).toUShort()
-            } else {
-                VietnameseData.keyCodeToCharacter(code)
+        return when (decision) {
+            is WordEndDecision.Keep -> {
+                when (decision.reason) {
+                    KeepReason.ABBREVIATION, KeepReason.LOCKED -> {
+                        // The kept word is not recorded, so older entries no longer describe the text adjacent to the cursor.
+                        state.previousWords.clear()
+                        state.consecutiveEnglishWordCount = 0
+                    }
+                    KeepReason.DOUBLED_TONE_KEY -> if (breakKeyCode == KEY_SPACE) recordTrailingEscape(state, input.composed, typedKeys)
+                    KeepReason.NO_BETTER_TEXT -> {
+                        endSentenceStart(state, breakKeyCode)
+                        recordWordInSlidingWindow(state, breakKeyCode, input, typedKeys, dict)
+                    }
+                }
+                false
             }
-            if (valChar != 0.toUShort()) compChars.append(valChar.toInt().toChar())
-        }
-        val composed = compChars.toString()
-        val composedLower = composed.lowercase()
-
-        val vowelKeySet = setOf(KEY_A, KEY_E, KEY_I, KEY_O, KEY_U, KEY_Y)
-        val hasStrokeD = (0 until state.index).any { state.CHR(it) == KEY_D && state.typingWord[it].hasCircumflexOrStroke }
-        val hasNoVowel = (0 until state.index).none { vowelKeySet.contains(state.CHR(it)) }
-        if (hasStrokeD && hasNoVowel && capitalCount >= 2) {
-            state.consecutiveEnglishWordCount = 0
-            state.previousWords.clear()
-            return false
-        }
-
-        state.wordEndUndo.lockedWord?.lowercase()?.let { locked ->
-            if (locked == fullRawLower || locked == stdRawLower) {
-                if (breakKeyCode == KEY_SPACE) state.wordEndUndo.unlock()
-                // The kept word is not recorded, so older entries no longer describe the text adjacent to the cursor.
-                state.previousWords.clear()
-                state.consecutiveEnglishWordCount = 0
-                return false
+            is WordEndDecision.CollapseDuplicate -> emitDuplicateCollapse(state, breakKeyCode, handleCode)
+            is WordEndDecision.CorrectPair -> emitPairCorrection(state, decision, breakKeyCode, handleCode)
+            is WordEndDecision.Correct -> emitWord(state, stringToTargetKeys(decision.text), decision.precedingWords, breakKeyCode, handleCode, dict)
+            is WordEndDecision.Restore -> {
+                val keys = when (decision.source) {
+                    RestoreSource.TYPED -> typedKeys
+                    RestoreSource.TYPED_WITHOUT_LAST_KEY -> typedKeys.dropLast(1)
+                    RestoreSource.ACCEPTED -> state.keyStates.slice(0 until state.stateIndex)
+                }
+                emitWord(state, keys, decision.precedingWords, breakKeyCode, handleCode, dict)
             }
-            state.wordEndUndo.unlock()
         }
+    }
 
-        val singleToneLower = if (fullRawLower.isNotEmpty()) fullRawLower.dropLast(1) else ""
-        val isTrailingDoubledToneEscape = checkTrailingDoubledToneEscape(state, fullKeys, fullRawLower, singleToneLower, dict)
-        if (isTrailingDoubledToneEscape && composedLower == singleToneLower) {
-            if (breakKeyCode == KEY_SPACE) recordTrailingEscape(state, composed, fullKeys)
-            return false
-        }
+    private fun wordEndInput(state: VietnameseEngineState, breakKeyCode: UShort, typedKeys: List<UInt>): WordEndInput {
+        val settings = AutoWordingEngine.shared
+        return WordEndInput(
+            typed = keysToString(typedKeys),
+            accepted = keysToString(state.keyStates.slice(0 until state.stateIndex)),
+            composed = state.getComposedWordInternal(),
+            breakKey = breakKeyCode,
+            breakShifted = state.isCaps,
+            bilingual = state.vBilingualAutoRestore != 0,
+            grammar = !settings.isEnabled || settings.grammarRepairEnabled,
+            lockedWord = state.wordEndUndo.lockedWord,
+            telex = telexTrace(state, typedKeys),
+            context = WordContext(
+                previousWords = state.previousWords,
+                englishRun = state.consecutiveEnglishWordCount,
+                priority = effectiveLanguagePriority(state),
+                wordStartOk = state.wordStartOk,
+                startsSentence = state.sentenceEndedWithPunctuation && settings.isEnabled && settings.grammarRepairEnabled,
+                followsSplitContraction = followsSplitContraction(state)
+            )
+        )
+    }
 
-        if (tryCollapseDuplicateEnglishWord(state, breakKeyCode, handleCode, fullRawLower, dict)) return true
+    private fun telexTrace(state: VietnameseEngineState, typedKeys: List<UInt>): TelexTrace {
+        val word = state.typingWord.slice(0 until state.index)
+        val vowelKeys = setOf(KEY_A, KEY_E, KEY_I, KEY_O, KEY_U, KEY_Y)
+        val hasStrokeD = word.any { (it and CHAR_MASK).toUShort() == KEY_D && it.hasCircumflexOrStroke }
+        val lastKeys = typedKeys.takeLast(2).map { (it and CHAR_MASK).toUShort() }
+        return TelexTrace(
+            capsKeyCount = typedKeys.count { (it and CAPS_MASK) != 0u },
+            hasDiacritic = word.any { it.hasAnyDiacritic },
+            onlyTelexTones = state.vInputType == 0 && word.none { it.hasCircumflexOrStroke || it.hasHornOrBreve },
+            isStrokeAbbreviation = hasStrokeD && word.none { (it and CHAR_MASK).toUShort() in vowelKeys } && word.count { it.isCaps } >= 2,
+            endsWithDoubledToneKey = typedKeys.size >= 3 && lastKeys[0] == lastKeys[1] && state.isMarkKey(lastKeys[1]),
+            droppedKey = state.droppedKeys.isNotEmpty(),
+            spellingLocked = state.tempDisableKey,
+            hasDigitPrefix = state.hasDigitPrefix,
+            quickConsonant = state.vQuickConsonant != 0
+        )
+    }
 
-        val isWordBreakKey = isWordBreakKey(breakKeyCode)
-        val (bigramWord, rewroteBigram) = tryApplyBigramGrammar(state, breakKeyCode, handleCode, fullRawLower, composedLower, fullRawStr, isWordBreakKey, dict)
-        if (rewroteBigram) return true
+    private fun endSentenceStart(state: VietnameseEngineState, breakKeyCode: UShort) {
+        if (breakKeyCode == KEY_SPACE) state.sentenceEndedWithPunctuation = false
+    }
 
-        val priority = effectiveLanguagePriority(state)
-        val replacementWord = resolveWordReplacement(state, breakKeyCode, priority, fullRawStr, fullRawLower, stdRawLower, composed, composedLower, fullKeys, hasAnyDiacritic, bigramWord, dict)
-
-        val isTransformed = hasAnyDiacritic || composed != fullRawStr || isTrailingDoubledToneEscape
-        val (shouldRestore, targetKeys) = shouldRestoreCurrentWord(state, breakKeyCode, priority, fullRawLower, stdRawLower, composedLower, fullRawStr, hasAnyDiacritic, isTransformed, isTrailingDoubledToneEscape, fullKeys, replacementWord, dict)
-
-        val currentIsEnglish = isCurrentWordEnglish(shouldRestore, replacementWord, fullRawLower, composedLower, dict)
-        if (tryRewriteTwoWordLookback(state, breakKeyCode, currentIsEnglish, shouldRestore, targetKeys, fullKeys, handleCode, dict)) return true
-
-        if (shouldRestore) {
-            return emitHookReplacement(state, handleCode, targetKeys, breakKeyCode, dict)
-        } else {
-            recordWordInSlidingWindow(state, breakKeyCode, composed, fullRawStr, stdRawKeys, fullKeys, hasAnyDiacritic, composedLower, fullRawLower, dict)
-            return false
-        }
+    private fun emitWord(
+        state: VietnameseEngineState, keys: List<UInt>, precedingWords: Int,
+        breakKeyCode: UShort, handleCode: Int, dict: VietnameseDictionary
+    ): Boolean {
+        endSentenceStart(state, breakKeyCode)
+        return if (precedingWords > 0) emitLookbackRewrite(state, keys, state.previousWords.size - precedingWords, breakKeyCode, handleCode)
+        else emitHookReplacement(state, handleCode, keys, breakKeyCode, dict)
     }
 
     /**
@@ -161,15 +179,6 @@ object BilingualAutoSwitchEngine {
         )
     }
 
-    private fun checkTrailingDoubledToneEscape(
-        state: VietnameseEngineState, fullKeys: List<UInt>, fullRawLower: String, singleToneLower: String, dict: VietnameseDictionary
-    ): Boolean {
-        if (fullKeys.size < 3) return false
-        val lastKey = (fullKeys[fullKeys.size - 1] and CHAR_MASK).toUShort()
-        val prevKey = (fullKeys[fullKeys.size - 2] and CHAR_MASK).toUShort()
-        return lastKey == prevKey && state.isMarkKey(lastKey) && !dict.isEnglishWord(fullRawLower) && dict.isEnglishWord(singleToneLower)
-    }
-
     private fun recordTrailingEscape(state: VietnameseEngineState, composed: String, fullKeys: List<UInt>) {
         state.previousWords.add(
             PreviousWordEntry(
@@ -182,210 +191,69 @@ object BilingualAutoSwitchEngine {
         state.consecutiveEnglishWordCount++
     }
 
-    private fun tryCollapseDuplicateEnglishWord(
-        state: VietnameseEngineState, breakKeyCode: UShort, handleCode: Int, fullRawLower: String, dict: VietnameseDictionary
-    ): Boolean {
-        if (state.vBilingualAutoRestore == 0 ||
-            (AutoWordingEngine.shared.isEnabled && !AutoWordingEngine.shared.grammarRepairEnabled) ||
-            breakKeyCode != KEY_SPACE ||
-            state.previousWords.isEmpty()
-        ) return false
+    private fun emitDuplicateCollapse(state: VietnameseEngineState, breakKeyCode: UShort, handleCode: Int): Boolean {
         val prev = state.previousWords.last()
-        if (prev.trailingSpaces == 1 &&
-            (prev.composedString.lowercase() == fullRawLower || prev.rawString.lowercase() == fullRawLower) &&
-            dict.englishDuplicateCollapseWords.contains(fullRawLower)
-        ) {
-            val targetWord = prev.rawString
-            val totalBs = prev.composedString.length + 1 + state.index
-            val keys = stringToTargetKeys(targetWord)
-            val captured = captureWordEnd(state, state.previousWords.size - 1)
-            state.hookOutput.code = handleCode
-            state.hookOutput.backspaceCount = totalBs.coerceAtMost(255)
-            state.hookOutput.newCharCount = keys.size.coerceAtMost(state.maxBuff)
-            for (i in 0 until state.hookOutput.newCharCount) {
-                val k = keys[i]
-                state.hookOutput.charData[state.hookOutput.newCharCount - 1 - i] = if ((k and PURE_CHARACTER_MASK) != 0u) k else state.GET(k)
-                state.typingWord[i] = k
-                state.keyStates[i] = k
-            }
-            state.index = state.hookOutput.newCharCount
-            state.stateIndex = state.index
-            armWordEndUndo(state, captured, breakKeyCode)
-            state.previousWords[state.previousWords.size - 1].composedString = targetWord
-            state.previousWords[state.previousWords.size - 1].wasRestoredToEnglish = true
-            state.tempDisableKey = false
-            return true
+        val targetWord = prev.rawString
+        val totalBs = prev.composedString.length + 1 + state.index
+        val keys = stringToTargetKeys(targetWord)
+        val captured = captureWordEnd(state, state.previousWords.size - 1)
+        state.hookOutput.code = handleCode
+        state.hookOutput.backspaceCount = totalBs.coerceAtMost(255)
+        state.hookOutput.newCharCount = keys.size.coerceAtMost(state.maxBuff)
+        for (i in 0 until state.hookOutput.newCharCount) {
+            val k = keys[i]
+            state.hookOutput.charData[state.hookOutput.newCharCount - 1 - i] = if ((k and PURE_CHARACTER_MASK) != 0u) k else state.GET(k)
+            state.typingWord[i] = k
+            state.keyStates[i] = k
         }
-        return false
+        state.index = state.hookOutput.newCharCount
+        state.stateIndex = state.index
+        armWordEndUndo(state, captured, breakKeyCode)
+        state.previousWords[state.previousWords.size - 1].composedString = targetWord
+        state.previousWords[state.previousWords.size - 1].wasRestoredToEnglish = true
+        state.tempDisableKey = false
+        return true
     }
 
-    private fun isWordBreakKey(breakKeyCode: UShort): Boolean =
-        breakKeyCode == KEY_SPACE || breakKeyCode == VietnameseData.KEY_COMMA ||
-                breakKeyCode == VietnameseData.KEY_DOT || breakKeyCode == VietnameseData.KEY_SLASH ||
-                breakKeyCode == VietnameseData.KEY_SEMICOLON || breakKeyCode == VietnameseData.KEY_QUOTE
+    private fun emitPairCorrection(
+        state: VietnameseEngineState, pair: WordEndDecision.CorrectPair, breakKeyCode: UShort, handleCode: Int
+    ): Boolean {
+        val (finalPrev, finalCur) = pair
+        val combined = "$finalPrev $finalCur"
+        val totalBs = state.index + 1 + state.previousWords.last().composedString.length
+        val keys = stringToTargetKeys(combined)
+        val captured = captureWordEnd(state, state.previousWords.size - 1)
 
-    private fun tryApplyBigramGrammar(
-        state: VietnameseEngineState, breakKeyCode: UShort, handleCode: Int,
-        fullRawLower: String, composedLower: String, fullRawStr: String,
-        isWordBreakKey: Boolean, dict: VietnameseDictionary
-    ): Pair<String?, Boolean> {
-        if (!isWordBreakKey || state.previousWords.isEmpty()) return Pair(null, false)
-        if (AutoWordingEngine.shared.isEnabled && !AutoWordingEngine.shared.grammarRepairEnabled) return Pair(null, false)
-        val prevEntry = state.previousWords.last()
-        if (prevEntry.trailingSpaces != 1) return Pair(null, false)
-        val prevWord = prevEntry.composedString
-        val cand1 = "${prevWord.lowercase()} $fullRawLower"
-        val cand2 = "${prevWord.lowercase()} $composedLower"
-        val engMatch = if (state.vBilingualAutoRestore != 0) {
-            dict.englishBigramGrammar[cand1] ?: dict.englishBigramGrammar[cand2]
-        } else null
-        val matched = engMatch ?: dict.vietnameseBigramGrammar[cand1] ?: dict.vietnameseBigramGrammar[cand2] ?: return Pair(null, false)
-
-        val parts = matched.split(" ")
-        if (parts.size != 2) return Pair(null, false)
-        val (newPrev, newCur) = parts
-        if (newPrev.lowercase() == prevWord.lowercase()) {
-            val replacementWord = applyCasing(newCur, fullRawStr.firstOrNull()?.isUpperCase() == true)
-            return Pair(replacementWord, false)
-        } else if (breakKeyCode == KEY_SPACE) {
-            val finalPrev = applyCasing(newPrev, prevWord.firstOrNull()?.isUpperCase() == true)
-            val finalCur = applyCasing(newCur, fullRawStr.firstOrNull()?.isUpperCase() == true)
-            val combined = "$finalPrev $finalCur"
-            val totalBs = state.index + 1 + prevWord.length
-            val keys = stringToTargetKeys(combined)
-            val captured = captureWordEnd(state, state.previousWords.size - 1)
-
-            state.hookOutput.code = handleCode
-            state.hookOutput.backspaceCount = totalBs.coerceAtMost(255)
-            state.hookOutput.newCharCount = keys.size.coerceAtMost(state.maxBuff)
-            for (i in 0 until state.hookOutput.newCharCount) {
-                val k = keys[i]
-                state.hookOutput.charData[state.hookOutput.newCharCount - 1 - i] = if ((k and PURE_CHARACTER_MASK) != 0u) k else state.GET(k)
-            }
-            armWordEndUndo(state, captured, breakKeyCode)
-            state.previousWords[state.previousWords.size - 1].composedString = finalPrev
-            state.previousWords[state.previousWords.size - 1].rawString = finalPrev
-            state.previousWords.add(
-                PreviousWordEntry(
-                    rawString = finalCur, composedString = finalCur,
-                    rawKeys = stringToTargetKeys(finalCur), composedWord = stringToTargetKeys(finalCur),
-                    wasRestoredToEnglish = true
-                )
+        state.hookOutput.code = handleCode
+        state.hookOutput.backspaceCount = totalBs.coerceAtMost(255)
+        state.hookOutput.newCharCount = keys.size.coerceAtMost(state.maxBuff)
+        for (i in 0 until state.hookOutput.newCharCount) {
+            val k = keys[i]
+            state.hookOutput.charData[state.hookOutput.newCharCount - 1 - i] = if ((k and PURE_CHARACTER_MASK) != 0u) k else state.GET(k)
+        }
+        armWordEndUndo(state, captured, breakKeyCode)
+        state.previousWords[state.previousWords.size - 1].composedString = finalPrev
+        state.previousWords[state.previousWords.size - 1].rawString = finalPrev
+        state.previousWords.add(
+            PreviousWordEntry(
+                rawString = finalCur, composedString = finalCur,
+                rawKeys = stringToTargetKeys(finalCur), composedWord = stringToTargetKeys(finalCur),
+                wasRestoredToEnglish = true
             )
-            if (state.previousWords.size > 2) state.previousWords.removeAt(0)
-            state.consecutiveEnglishWordCount++
-            state.startNewSessionInternal()
-            state.tempDisableKey = false
-            return Pair(null, true)
-        }
-        return Pair(null, false)
+        )
+        if (state.previousWords.size > 2) state.previousWords.removeAt(0)
+        state.consecutiveEnglishWordCount++
+        state.startNewSessionInternal()
+        state.tempDisableKey = false
+        return true
     }
 
-    private fun isImpossibleOrInvalidVnInput(fullRawLower: String, composedLower: String): Boolean {
-        if (!VietnameseDictionary.hasValidVietnameseOnset(fullRawLower)) return true
-        val lastChar = composedLower.lastOrNull()
-        val isStopCoda = lastChar == 'c' || lastChar == 'p' || lastChar == 't' || composedLower.endsWith("ch")
-        if (isStopCoda && composedLower == fullRawLower) return false
-        if (composedLower.any { it in "wfjz" }) return true
-        if (fullRawLower.contains("ueng") || composedLower.contains("ueng")) return true
-        if (isStopCoda) return false
-        if (composedLower.startsWith("qu") && composedLower.drop(2).firstOrNull()?.let { it in "ơớờởỡợ" } == true) return false
-        return !VietnameseDictionary.isPhonotacticallyValidVietnameseSyllable(composedLower)
-    }
-
-    private fun resolveVietnameseAutoRepair(
-        fullRawLower: String, stdRawLower: String, composedLower: String,
-        prevWord: String?, bilingualOn: Boolean, dict: VietnameseDictionary
-    ): String? {
-        if (dict.isValidVietnameseSyllable(composedLower) ||
-            (bilingualOn && (dict.isEnglishWord(fullRawLower) || dict.isEnglishWord(composedLower)))
-        ) {
-            return null
-        }
-        val canonRaw = VietnameseDictionary.canonicalizeTelexKeystrokes(fullRawLower)
-        dict.stemToneToSyllable[fullRawLower]?.let { return it }
-        if (canonRaw != fullRawLower) dict.stemToneToSyllable[canonRaw]?.let { return it }
-        if (stdRawLower != fullRawLower && (!bilingualOn || !dict.isEnglishWord(stdRawLower))) {
-            dict.stemToneToSyllable[stdRawLower]?.let { return it }
-        }
-        if (!isImpossibleOrInvalidVnInput(fullRawLower, composedLower)) return null
-        return dict.findVietnameseSpatialMatch(fullRawLower, composedLower, prevWord)
-            ?: if (stdRawLower != fullRawLower && (!bilingualOn || !dict.isEnglishWord(stdRawLower))) {
-                dict.findVietnameseSpatialMatch(stdRawLower, composedLower, prevWord)
-            } else null
-    }
-
-    private fun resolveWordReplacement(
-        state: VietnameseEngineState, breakKeyCode: UShort, priority: LanguagePriority,
-        fullRawStr: String, fullRawLower: String, stdRawLower: String,
-        composed: String, composedLower: String, fullKeys: List<UInt>,
-        hasAnyDiacritic: Boolean, bigramWord: String?, dict: VietnameseDictionary
-    ): String? {
-        val bilingualOn = state.vBilingualAutoRestore != 0
-        val grammarSuppressed = AutoWordingEngine.shared.isEnabled && !AutoWordingEngine.shared.grammarRepairEnabled
-        var rw = bigramWord
-        if (rw == null && bilingualOn) {
-            dict.englishContractionGrammar[fullRawLower]?.let { contraction ->
-                if (fullRawLower != "im" || priority == LanguagePriority.ENGLISH_FIRST) {
-                    rw = applyCasing(contraction, fullRawStr.firstOrNull()?.isUpperCase() == true)
-                }
-            }
-        }
-        val rawCapCount = fullKeys.count { (it and CAPS_MASK) != 0u }
-        val hasTrailingUndo = state.droppedKeys.isNotEmpty() && fullRawLower.length >= 2 && fullRawLower.last() == fullRawLower[fullRawLower.length - 2]
-        if (rw == null && rawCapCount < 2 && !hasTrailingUndo && !(breakKeyCode == KEY_QUOTE && fullRawLower.endsWith("n"))) {
-            val prevWord = state.previousWords.lastOrNull()?.composedString
-            val isCap = composed.firstOrNull()?.isUpperCase() == true || fullRawStr.firstOrNull()?.isUpperCase() == true
-            val engCap = fullRawStr.firstOrNull()?.isUpperCase() == true
-            val vnTypo = dict.vietnameseTypoCorrections[composedLower] ?: dict.vietnameseTypoCorrections[fullRawLower]
-            val engTypo = if (bilingualOn && !dict.isValidVietnameseSyllable(composedLower)) {
-                dict.englishTypoCorrections[fullRawLower]
-                    ?: if (!grammarSuppressed) dict.findEnglishTranspositionMatch(fullRawLower) else null
-            } else null
-            rw = if (bilingualOn && priority == LanguagePriority.ENGLISH_FIRST) {
-                engTypo?.let { applyCasing(it, engCap) }
-                    ?: vnTypo?.let { applyCasing(it, isCap) }
-                    ?: resolveVietnameseAutoRepair(fullRawLower, stdRawLower, composedLower, prevWord, bilingualOn, dict)?.let { applyCasing(it, isCap) }
-            } else {
-                vnTypo?.let { applyCasing(it, isCap) }
-                    ?: resolveVietnameseAutoRepair(fullRawLower, stdRawLower, composedLower, prevWord, bilingualOn, dict)?.let { applyCasing(it, isCap) }
-                    ?: engTypo?.let { applyCasing(it, engCap) }
-            }
-        }
-        val shouldCapSentence = state.sentenceEndedWithPunctuation && AutoWordingEngine.shared.isEnabled &&
-                AutoWordingEngine.shared.grammarRepairEnabled && state.wordStartOk &&
-                composedLower != "i" && fullRawLower != "i"
-        if (breakKeyCode == KEY_SPACE) state.sentenceEndedWithPunctuation = false
-        if (shouldCapSentence && breakKeyCode == KEY_SPACE) {
-            rw = rw?.let { it.replaceFirstChar { c -> c.uppercase() } } ?: run {
-                val wordToCap = if ((dict.isEnglishWord(composedLower) && !hasAnyDiacritic) || (priority != LanguagePriority.ENGLISH_FIRST && dict.isValidVietnameseSyllable(composedLower))) composed else fullRawStr
-                if (wordToCap.firstOrNull()?.isLowerCase() == true) wordToCap.replaceFirstChar { c -> c.uppercase() } else null
-            }
-        }
-        return if (rw == composed) null else rw
-    }
-
-    private val BEEN_AUXILIARIES = setOf(
-        "have", "has", "had", "having", "haven't", "hasn't", "hadn't",
-        "havent", "hasnt", "hadnt", "ive", "youve", "weve", "theyve",
-        "shouldve", "couldve", "wouldve", "mustve", "mightve"
-    )
     private val SPLIT_AUX_SUFFIXES = setOf("ve", "s", "d", "t")
 
-    private fun isBeenAuxiliaryEntry(entry: PreviousWordEntry, allowUnrestoredHas: Boolean): Boolean {
-        val comp = entry.composedString.lowercase()
-        val raw = entry.rawString.lowercase()
-        if (entry.wasRestoredToEnglish && (comp in BEEN_AUXILIARIES || raw in BEEN_AUXILIARIES ||
-                comp.endsWith("'ve") || comp.endsWith("'s") || comp.endsWith("'d"))
-        ) {
-            return true
-        }
-        return allowUnrestoredHas && entry.trailingSpaces == 1 && raw == "has"
-    }
-
-    private fun isSplitApostropheBeenAux(state: VietnameseEngineState, prev1: PreviousWordEntry): Boolean {
-        val suffix = prev1.rawString.lowercase()
-        if (prev1.trailingSpaces != 1 || suffix !in SPLIT_AUX_SUFFIXES) return false
+    private fun followsSplitContraction(state: VietnameseEngineState): Boolean {
+        val previous = state.previousWords.lastOrNull() ?: return false
+        val suffix = previous.rawString.lowercase()
+        if (previous.trailingSpaces != 1 || suffix !in SPLIT_AUX_SUFFIXES) return false
         val ts = state.typingStates
         if (ts.size < 4) return false
         val spaceState = ts[ts.size - 1]
@@ -402,99 +270,9 @@ object BilingualAutoSwitchEngine {
         return suffix != "t" || (stemState.last() and CHAR_MASK).toUShort() == KEY_N
     }
 
-    private fun canRestoreBeenInContext(state: VietnameseEngineState, breakKeyCode: UShort): Boolean {
-        val prev1 = state.previousWords.lastOrNull()
-        val prev2 = if (state.previousWords.size >= 2) state.previousWords[state.previousWords.size - 2] else null
-        if (prev1 != null && prev1.trailingSpaces == 1 &&
-            (isBeenAuxiliaryEntry(prev1, allowUnrestoredHas = breakKeyCode == KEY_SPACE) || isSplitApostropheBeenAux(state, prev1))
-        ) {
-            return true
-        }
-        if (prev2 != null && prev2.trailingSpaces == 1 && prev1 != null && prev1.trailingSpaces == 1 &&
-            prev1.wasRestoredToEnglish && isBeenAuxiliaryEntry(prev2, allowUnrestoredHas = false)
-        ) {
-            return true
-        }
-        return state.consecutiveEnglishWordCount >= 3
-    }
-
-    private fun shouldRestoreCurrentWord(
-        state: VietnameseEngineState, breakKeyCode: UShort, priority: LanguagePriority,
-        fullRawLower: String, stdRawLower: String, composedLower: String, fullRawStr: String,
-        hasAnyDiacritic: Boolean, isTransformed: Boolean, isTrailingDoubledToneEscape: Boolean,
-        fullKeys: List<UInt>, replacementWord: String?, dict: VietnameseDictionary
-    ): Pair<Boolean, List<UInt>> {
-        val rawCapCount = fullKeys.count { (it and CAPS_MASK) != 0u }
-        val hasTrailingUndo = state.droppedKeys.isNotEmpty() && fullRawLower.length >= 2 && fullRawLower.last() == fullRawLower[fullRawLower.length - 2]
-        if (replacementWord != null) {
-            return Pair(true, stringToTargetKeys(replacementWord))
-        } else if (state.vBilingualAutoRestore == 0) {
-            if (isTransformed && (!state.wordStartOk || (state.tempDisableKey && (hasAnyDiacritic || (state.droppedKeys.isNotEmpty() && !hasTrailingUndo))))) {
-                return Pair(true, state.keyStates.slice(0 until state.stateIndex))
-            }
-            return Pair(false, fullKeys)
-        } else if (dict.isEnglishWord(composedLower) && !hasAnyDiacritic) {
-            val isIntendedDoubleLetter = priority == LanguagePriority.ENGLISH_FIRST && hasTrailingUndo && dict.englishPriorityWords.contains(fullRawLower)
-            return Pair(isIntendedDoubleLetter, fullKeys)
-        } else if (isTransformed) {
-            val isShortAllCapsToneOnlyAcronym = fullKeys.size <= 3 && state.vInputType == 0 &&
-                (0 until state.index).none { state.typingWord[it].hasCircumflexOrStroke || state.typingWord[it].hasHornOrBreve } &&
-                fullRawStr.all { it.isUpperCase() }
-            val restoreKeys = when {
-                isTrailingDoubledToneEscape -> fullKeys.dropLast(1)
-                !state.wordStartOk -> fullKeys
-                state.droppedKeys.isNotEmpty() && dict.isEnglishWord(fullRawLower) && !dict.isEnglishWord(composedLower) -> fullKeys
-                dict.englishPriorityWords.contains(fullRawLower) &&
-                    !(state.vQuickConsonant != 0 && priority == LanguagePriority.VIETNAMESE_FIRST && dict.isValidVietnameseSyllable(composedLower)) -> fullKeys
-                priority == LanguagePriority.ENGLISH_FIRST && dict.isEnglishWord(fullRawLower) &&
-                    (fullRawLower != "been" || canRestoreBeenInContext(state, breakKeyCode)) -> fullKeys
-                fullRawLower == "been" && canRestoreBeenInContext(state, breakKeyCode) -> fullKeys
-                state.previousWords.lastOrNull()?.let { prev ->
-                    prev.composedString.lowercase() == prev.rawString.lowercase() &&
-                        dict.englishNextWordBigrams[prev.rawString.lowercase()]?.contains(fullRawLower) == true
-                } == true -> fullKeys
-                dict.isEnglishWord(fullRawLower) && !dict.isValidVietnameseSyllable(composedLower) -> fullKeys
-                rawCapCount >= 2 && (!dict.isValidVietnameseSyllable(composedLower) || isShortAllCapsToneOnlyAcronym) -> fullKeys
-                breakKeyCode == KEY_QUOTE && !state.isCaps &&
-                    (dict.englishContractionGrammar.containsKey(fullRawLower + "t") || !dict.isValidVietnameseSyllable(composedLower)) &&
-                    fullRawLower.endsWith("n") -> fullKeys
-                breakKeyCode == KEY_MINUS && fullRawLower.startsWith("w") -> fullKeys
-                state.hasDigitPrefix && !dict.isValidVietnameseSyllable(composedLower) -> fullKeys
-                state.tempDisableKey && (hasAnyDiacritic || (state.droppedKeys.isNotEmpty() && !hasTrailingUndo)) -> if (dict.isEnglishWord(fullRawLower)) fullKeys else state.keyStates.slice(0 until state.stateIndex)
-                else -> null
-            }
-            if (restoreKeys != null) return Pair(true, restoreKeys)
-        }
-        return Pair(false, fullKeys)
-    }
-
-    private fun isCurrentWordEnglish(
-        shouldRestore: Boolean, replacementWord: String?, fullRawLower: String, composedLower: String, dict: VietnameseDictionary
+    private fun emitLookbackRewrite(
+        state: VietnameseEngineState, curKeys: List<UInt>, startIdx: Int, breakKeyCode: UShort, handleCode: Int
     ): Boolean {
-        val restoredIsEnglish = shouldRestore && (replacementWord == null || dict.isEnglishWord(replacementWord.lowercase()) || replacementWord == "I")
-        return restoredIsEnglish || dict.englishPriorityWords.contains(fullRawLower) ||
-                (dict.isEnglishWord(fullRawLower) && !dict.isValidVietnameseSyllable(composedLower)) ||
-                fullRawLower in setOf("is", "as", "us", "if", "of", "or", "for", "his", "has", "was")
-    }
-
-    private fun tryRewriteTwoWordLookback(
-        state: VietnameseEngineState, breakKeyCode: UShort, currentIsEnglish: Boolean,
-        shouldRestore: Boolean, targetKeys: List<UInt>, fullKeys: List<UInt>,
-        handleCode: Int, dict: VietnameseDictionary
-    ): Boolean {
-        if (state.vBilingualAutoRestore == 0 || breakKeyCode != KEY_SPACE || !currentIsEnglish || !state.wordStartOk || state.previousWords.isEmpty()) return false
-        var firstRewriteIdx: Int? = null
-        for (idx in state.previousWords.indices) {
-            val prev = state.previousWords[idx]
-            if (!prev.wasRestoredToEnglish && prev.trailingSpaces == 1 && dict.englishLookbackStems.contains(prev.rawString.lowercase())) {
-                val allSubsequentEnglish = ((idx + 1) until state.previousWords.size).all { subIdx ->
-                    val r = state.previousWords[subIdx].rawString.lowercase()
-                    state.previousWords[subIdx].trailingSpaces == 1 && (state.previousWords[subIdx].wasRestoredToEnglish || dict.isEnglishWord(r) || dict.englishLookbackStems.contains(r) || r == "a" || r == "i")
-                }
-                if (allSubsequentEnglish) { firstRewriteIdx = idx; break }
-            }
-        }
-        val startIdx = firstRewriteIdx ?: return false
         val captured = captureWordEnd(state, startIdx)
         val newlyRestoredPrev = (startIdx until state.previousWords.size).count { !state.previousWords[it].wasRestoredToEnglish }
         var totalBackspace = state.index
@@ -506,9 +284,7 @@ object BilingualAutoSwitchEngine {
             state.previousWords[idx].wasRestoredToEnglish = true
             state.previousWords[idx].composedString = state.previousWords[idx].rawString
         }
-        val curKeys = if (shouldRestore) targetKeys else fullKeys
         combinedRawKeys.addAll(curKeys)
-        if (combinedRawKeys.size > 31) return false
 
         state.hookOutput.code = handleCode
         state.hookOutput.backspaceCount = totalBackspace.coerceAtMost(255)
@@ -580,10 +356,12 @@ object BilingualAutoSwitchEngine {
     }
 
     private fun recordWordInSlidingWindow(
-        state: VietnameseEngineState, breakKeyCode: UShort,
-        composed: String, fullRawStr: String, stdRawKeys: List<UInt>, fullKeys: List<UInt>,
-        hasAnyDiacritic: Boolean, composedLower: String, fullRawLower: String, dict: VietnameseDictionary
+        state: VietnameseEngineState, breakKeyCode: UShort, input: WordEndInput, typedKeys: List<UInt>, dict: VietnameseDictionary
     ) {
+        val composed = input.composed
+        val composedLower = composed.lowercase()
+        val fullRawLower = input.typed.lowercase()
+        val hasAnyDiacritic = input.telex.hasDiacritic
         val vietnameseShorthandSet = setOf("ko", "dc", "vs", "vk", "ck", "mk", "nt", "nc", "bt", "bh", "uk", "uh", "ak", "ah")
         val isUnaccentedNonVn = !hasAnyDiacritic && composedLower.length >= 2 && !dict.isValidVietnameseSyllable(composedLower) && !vietnameseShorthandSet.contains(composedLower)
         val alreadyInEng = state.previousWords.lastOrNull()?.wasRestoredToEnglish == true || state.consecutiveEnglishWordCount > 0
@@ -592,9 +370,9 @@ object BilingualAutoSwitchEngine {
         if (breakKeyCode == KEY_SPACE) {
             state.previousWords.add(
                 PreviousWordEntry(
-                    rawString = if (isComposedEng) composed else fullRawStr,
+                    rawString = if (isComposedEng) composed else input.typed,
                     composedString = composed,
-                    rawKeys = if (isComposedEng) stdRawKeys else fullKeys,
+                    rawKeys = if (isComposedEng) state.keyStates.slice(0 until state.stateIndex) else typedKeys,
                     composedWord = state.typingWord.slice(0 until state.index),
                     wasRestoredToEnglish = isEng && state.vBilingualAutoRestore != 0
                 )
