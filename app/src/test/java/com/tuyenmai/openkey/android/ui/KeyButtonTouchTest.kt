@@ -10,6 +10,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -482,6 +483,71 @@ class KeyButtonTouchTest {
         advance(2_000)
         release()
         assertEvents("word", "word")
+    }
+
+    // --- Cancelled touches ---
+
+    @Test
+    fun `system cancel commits nothing and leaves every key usable`() {
+        val keys = arrayOf(A, BACKSPACE, SPACE, ENTER)
+        showKeys(*keys)
+        keys.indices.forEach { index ->
+            press(index)
+            touch { cancel() }
+            advance(1_000)
+            assertEvents()
+        }
+        keys.indices.forEach { index ->
+            press(index)
+            release()
+        }
+        assertEvents("a", "backspace", "space", "enter")
+    }
+
+    @Test
+    fun `system cancel during a long press closes the variants without committing`() {
+        showKeys(A)
+        press()
+        advance(LONG_PRESS_MS + SETTLE_MS)
+        composeRule.onAllNodesWithText("ă").assertCountEquals(1)
+        touch { cancel() }
+        advance(SETTLE_MS)
+        composeRule.onAllNodesWithText("ă").assertCountEquals(0)
+        assertEvents()
+    }
+
+    @Test
+    fun `a letter key removed while held is not committed by the next key`() {
+        var model by mutableStateOf(A)
+        val controller = KeyboardGestureController()
+        composeRule.setContent {
+            Row(Modifier.testTag(ROW_TAG).size(CELL.dp)) {
+                key(model.stableTouchIdentity) {
+                    KeyButton(
+                        keyItem = model,
+                        metrics = metrics,
+                        palette = palette,
+                        hapticFeedbackEnabled = false,
+                        keyPopupPreviewEnabled = false,
+                        gestureController = controller,
+                        onKeyPressed = { events += describe(it) },
+                        onMoveCursor = {},
+                        onDeleteWord = {},
+                        modifier = Modifier.size(CELL.dp)
+                    )
+                }
+            }
+        }
+        freezeClock()
+
+        press()
+        composeRule.runOnUiThread { model = S }
+        advance(SETTLE_MS)
+        release()
+        assertEvents()
+        press()
+        release()
+        assertEvents("s")
     }
 
     // --- Rendering ---

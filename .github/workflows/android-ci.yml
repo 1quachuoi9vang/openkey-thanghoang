@@ -26,8 +26,6 @@ jobs:
     name: Build, Test & Package Android APK
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    permissions:
-      contents: write
 
     steps:
       - name: Checkout repository
@@ -57,20 +55,52 @@ jobs:
       - name: Run Shared Lexicon Parity Check
         run: python3 scripts/sync_shared_lexicon.py --check
 
-      - name: Run Unit Tests and Assemble APK
-        run: ./gradlew :openkey-core:test :app:testDebugUnitTest :app:assembleDebug --no-daemon --stacktrace
+      - name: Run Unit Tests and Assemble APKs
+        run: ./gradlew :openkey-core:test :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease --no-daemon --stacktrace
 
-      - name: Prepare Named Release APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/OpenKey-Android.apk
+      - name: Test Release Signing with Throwaway Keys
+        run: >-
+          scripts/test_release_signing.sh
+          app/build/outputs/apk/release/app-release-unsigned.apk
+          app/build/outputs/apk/debug/app-debug.apk
 
-      - name: Upload APK Build Artifact
+      - name: Check Release Signing Lineage
+        run: |
+          if [[ -e app/openkey-release.lineage ]]; then
+            scripts/release_signing.sh check-lineage app/openkey-release.lineage
+          else
+            echo "::warning::app/openkey-release.lineage is not committed yet, so releases from main will fail"
+          fi
+
+      - name: Upload Debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: OpenKey-Android
-          path: app/build/outputs/apk/debug/OpenKey-Android.apk
+          name: OpenKey-Android-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Upload Unsigned Release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenKey-Android-unsigned
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+
+  release:
+    name: Sign & Release APK
+    needs: build-and-test-android
+    if: github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Compute Monotonic Release Version
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         id: version
         env:
           PUBLISH_PUBLICLY: ${{ inputs.publish_publicly }}
@@ -115,6 +145,26 @@ jobs:
           echo "is_draft=${IS_DRAFT}" >> "$GITHUB_OUTPUT"
           echo "should_release=${SHOULD_RELEASE}" >> "$GITHUB_OUTPUT"
 
+      - name: Download Unsigned Release APK
+        if: steps.version.outputs.should_release == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: OpenKey-Android-unsigned
+          path: unsigned
+
+      - name: Sign Release APK
+        if: steps.version.outputs.should_release == 'true'
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          export RELEASE_KEYSTORE_PATH="${RUNNER_TEMP}/release.jks"
+          trap 'rm -f "${RELEASE_KEYSTORE_PATH}"' EXIT
+          (umask 077 && base64 -d <<< "${RELEASE_KEYSTORE_BASE64}" > "${RELEASE_KEYSTORE_PATH}")
+          scripts/release_signing.sh sign unsigned/app-release-unsigned.apk app/openkey-release.lineage OpenKey-Android.apk
+
       - name: Publish APK to GitHub Releases (Private Obtainium Draft by Default)
         if: steps.version.outputs.should_release == 'true'
         uses: softprops/action-gh-release@v2
@@ -126,7 +176,7 @@ jobs:
           prerelease: false
           generate_release_notes: true
           make_latest: ${{ steps.version.outputs.is_draft == 'false' }}
-          files: app/build/outputs/apk/debug/OpenKey-Android.apk
+          files: OpenKey-Android.apk
 
       - name: Prune Older Private Draft Releases (Keep Latest 5)
         if: steps.version.outputs.should_release == 'true' && steps.version.outputs.is_draft == 'true'

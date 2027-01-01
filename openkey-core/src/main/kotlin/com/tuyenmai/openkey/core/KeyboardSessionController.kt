@@ -54,8 +54,7 @@ class KeyboardSessionController(
 
     private var _englishWordStartOk: Boolean = true
     private var _canDoubleSpacePeriod: Boolean = false
-    private var pendingEnglishUndo: EnglishConversionUndo? = null
-    private var revertedEnglishWord: String? = null
+    private val wordEndUndo: WordEndUndoSlot get() = VietnameseEngineState.shared.wordEndUndo
     private var _lastWordSpaceTimestampMs: Long = 0L
     private var lastInputType: Int = InputContextEvaluator.TYPE_CLASS_TEXT
     private var autoInsertedSpaceAfterCandidate: Boolean = false
@@ -131,7 +130,7 @@ class KeyboardSessionController(
             else -> return
         }
         if (nextLang != editorUiState.language) {
-            clearEnglishUndo()
+            wordEndUndo.clear()
             _composingWord = ""
             _previousWord = ""
             _englishWordStartOk = true
@@ -166,7 +165,7 @@ class KeyboardSessionController(
      * Called on IME startInput / onStartInputView to evaluate context and publish reactive EditorUiState.
      */
     fun onStartInput(context: EditorContext, initialSelStart: Int = 0, initialSelEnd: Int = 0) {
-        clearEnglishUndo()
+        wordEndUndo.clear()
         VietnameseEngine.resetSession()
         autoWordingEngine.clearCandidates()
         _composingWord = ""
@@ -238,7 +237,7 @@ class KeyboardSessionController(
     ): Boolean {
         val resetOccurred = batchCoordinator.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd)
         if (resetOccurred) {
-            clearEnglishUndo()
+            wordEndUndo.clear()
             autoInsertedSpaceAfterCandidate = false
             autoWordingEngine.clearCandidates()
             _composingWord = ""
@@ -268,8 +267,8 @@ class KeyboardSessionController(
      */
     fun onKeyAction(action: KeyAction): Boolean {
         val target = committer ?: return false
-        val englishUndo = pendingEnglishUndo
-        pendingEnglishUndo = null
+        val endsUndo = editorUiState.language == 0 && action !is KeyAction.Shift && action !is KeyAction.SwitchLayer
+        val englishUndo = if (endsUndo) wordEndUndo.take() else null
 
         when (action) {
             is KeyAction.CommitChar -> {
@@ -409,11 +408,11 @@ class KeyboardSessionController(
 
                 if (editorUiState.language == 0) {
                     if (englishUndo != null) {
-                        batchCoordinator.commitBatch(target, englishUndo.replacedLength, englishUndo.original)
-                        _composingWord = englishUndo.original
+                        batchCoordinator.commitBatch(target, englishUndo.after.length, englishUndo.before)
+                        _composingWord = englishUndo.before
                         _previousWord = englishUndo.previousWord
                         _englishWordStartOk = englishUndo.wordStartOk
-                        revertedEnglishWord = englishUndo.original
+                        wordEndUndo.lock(englishUndo.rawWord)
                         autoWordingEngine.clearCandidates()
                         return true
                     }
@@ -575,7 +574,7 @@ class KeyboardSessionController(
             }
 
             is KeyAction.SwitchLanguage -> {
-                clearEnglishUndo()
+                wordEndUndo.clear()
                 autoInsertedSpaceAfterCandidate = false
                 _composingWord = ""
                 _previousWord = ""
@@ -600,16 +599,9 @@ class KeyboardSessionController(
         }
     }
 
-    private data class EnglishConversionUndo(
-        val replacedLength: Int,
-        val original: String,
-        val previousWord: String,
-        val wordStartOk: Boolean
-    )
-
     private fun resolveEnglishWordBreak(charCode: Int): Pair<Int, String>? {
-        val keepVerbatim = revertedEnglishWord == _composingWord
-        revertedEnglishWord = null
+        val keepVerbatim = wordEndUndo.lockedWord == _composingWord
+        wordEndUndo.unlock()
         if (keepVerbatim) {
             autoWordingEngine.clearCandidates()
             return null
@@ -619,12 +611,12 @@ class KeyboardSessionController(
 
     private fun rememberEnglishConversion(replacement: Pair<Int, String>) {
         if (replacement.first != _composingWord.length || replacement.second.dropLast(1) == _composingWord) return
-        pendingEnglishUndo = EnglishConversionUndo(replacement.second.length, _composingWord, _previousWord, _englishWordStartOk)
-    }
-
-    private fun clearEnglishUndo() {
-        pendingEnglishUndo = null
-        revertedEnglishWord = null
+        wordEndUndo.arm(
+            WordEndUndo(
+                before = _composingWord, after = replacement.second, rawWord = _composingWord,
+                wordStartOk = _englishWordStartOk, previousWord = _previousWord
+            )
+        )
     }
 
     /**
@@ -643,7 +635,7 @@ class KeyboardSessionController(
      * Candidate selection handling.
      */
     fun onCandidateSelected(candidate: WordCandidate): Boolean {
-        clearEnglishUndo()
+        wordEndUndo.clear()
         val target = committer ?: return false
         val idx = autoWordingEngine.candidates.indexOf(candidate)
         if (idx >= 0) {
@@ -667,7 +659,7 @@ class KeyboardSessionController(
      * Spacebar trackpad horizontal cursor dragging with zero IPC text extractions (REQ-013, ADR-013).
      */
     fun onMoveCursor(deltaChars: Int): Boolean {
-        clearEnglishUndo()
+        wordEndUndo.clear()
         _canDoubleSpacePeriod = false
         autoInsertedSpaceAfterCandidate = false
         val target = committer ?: return false
@@ -685,7 +677,7 @@ class KeyboardSessionController(
      * Swipe left on backspace word deletion.
      */
     fun onDeletePreviousWord(): Boolean {
-        clearEnglishUndo()
+        wordEndUndo.clear()
         autoInsertedSpaceAfterCandidate = false
         val target = committer ?: return false
         _composingWord = ""
