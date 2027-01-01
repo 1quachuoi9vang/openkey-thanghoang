@@ -67,6 +67,8 @@ import com.tuyenmai.openkey.core.OpenKeyL10n
 import com.tuyenmai.openkey.core.OpenKeyLogger
 import com.tuyenmai.openkey.core.OpenKeySettingsStore
 import com.tuyenmai.openkey.core.TextCommitterTarget
+import com.tuyenmai.openkey.core.VietnameseEngine
+import com.tuyenmai.openkey.core.WordStateMode
 import java.io.File
 
 /**
@@ -140,11 +142,12 @@ fun SettingsScreen(
     var standaloneWEnabled by remember { mutableStateOf(settingsStore.standaloneWEnabled) }
     var quickTelexEnabled by remember { mutableStateOf(settingsStore.quickTelexEnabled) }
     var quickConsonantEnabled by remember { mutableStateOf(settingsStore.quickConsonantEnabled) }
+    var rebuildWordEnabled by remember { mutableStateOf(settingsStore.rebuildWordEnabled) }
     var customShorthands by remember { mutableStateOf(settingsStore.getCustomShorthands()) }
 
     DisposableEffect(settingsStore) {
         fun syncPreviewEngine(changedKey: String? = null) {
-            com.tuyenmai.openkey.core.VietnameseEngine.syncConfig(
+            VietnameseEngine.syncConfig(
                 language = if (changedKey == null || changedKey == OpenKeySettingsStore.KEY_LANGUAGE) settingsStore.language else null,
                 inputType = settingsStore.inputType,
                 checkSpelling = if (settingsStore.checkSpelling) 1 else 0,
@@ -154,7 +157,8 @@ fun SettingsScreen(
                 bilingualAutoRestore = if (settingsStore.bilingualAutoRestore) 1 else 0,
                 standaloneW = if (settingsStore.standaloneWEnabled) 1 else 0,
                 quickTelex = if (settingsStore.quickTelexEnabled) 1 else 0,
-                quickConsonant = if (settingsStore.quickConsonantEnabled) 1 else 0
+                quickConsonant = if (settingsStore.quickConsonantEnabled) 1 else 0,
+                wordStateMode = settingsStore.wordStateMode
             )
             AutoWordingEngine.shared.syncConfig(
                 isEnabled = settingsStore.autoWordingEnabled,
@@ -189,6 +193,7 @@ fun SettingsScreen(
                 OpenKeySettingsStore.KEY_STANDALONE_W_ENABLED -> standaloneWEnabled = settingsStore.standaloneWEnabled
                 OpenKeySettingsStore.KEY_QUICK_TELEX_ENABLED -> quickTelexEnabled = settingsStore.quickTelexEnabled
                 OpenKeySettingsStore.KEY_QUICK_CONSONANT_ENABLED -> quickConsonantEnabled = settingsStore.quickConsonantEnabled
+                OpenKeySettingsStore.KEY_REBUILD_WORD_ENABLED -> rebuildWordEnabled = settingsStore.rebuildWordEnabled
                 OpenKeySettingsStore.KEY_CUSTOM_SHORTHANDS -> customShorthands = settingsStore.getCustomShorthands()
             }
             syncPreviewEngine(key)
@@ -957,6 +962,21 @@ fun SettingsScreen(
                     debugLogsText = OpenKeyLogger.shared.readRecentLogs()
                 }
             )
+
+            HorizontalDivider()
+
+            SettingSwitchRow(
+                title = OpenKeyL10n.Debug.rebuildTitle(uiLang),
+                subtitle = OpenKeyL10n.Debug.rebuildSubtitle(uiLang),
+                checked = rebuildWordEnabled,
+                onCheckedChange = { settingsStore.rebuildWordEnabled = it }
+            )
+            val keyTimings = remember(testText, isWindowFocused, uiLang) {
+                WordStateMode.entries.map { OpenKeyL10n.Debug.keyTiming(uiLang, it, VietnameseEngine.keyTimings(it)) }
+            }
+            for (line in keyTimings) {
+                Text(text = line, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
 
             HorizontalDivider()
 

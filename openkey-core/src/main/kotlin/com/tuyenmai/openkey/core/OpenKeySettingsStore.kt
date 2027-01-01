@@ -22,6 +22,7 @@ data class OpenKeySettingsSnapshot(
     val standaloneWEnabled: Boolean = true,
     val quickTelexEnabled: Boolean = false,
     val quickConsonantEnabled: Boolean = false,
+    val rebuildWordEnabled: Boolean = false,
     val debugModeEnabled: Boolean = false
 )
 
@@ -49,6 +50,7 @@ class OpenKeySettingsStore(private val storage: KeyValueStorage) {
         const val KEY_STANDALONE_W_ENABLED = "setting_standalone_w_enabled"
         const val KEY_QUICK_TELEX_ENABLED = "setting_quick_telex_enabled"
         const val KEY_QUICK_CONSONANT_ENABLED = "setting_quick_consonant_enabled"
+        const val KEY_REBUILD_WORD_ENABLED = "setting_rebuild_word_enabled"
         const val KEY_CUSTOM_SHORTHANDS = "setting_custom_shorthands"
         const val KEY_DEBUG_MODE_ENABLED = "openkey.debugModeEnabled"
     }
@@ -241,6 +243,17 @@ class OpenKeySettingsStore(private val storage: KeyValueStorage) {
             notifyChanged(KEY_QUICK_CONSONANT_ENABLED)
         }
 
+    /** Opt-in trial of [WordStateMode.REPLAY]. */
+    var rebuildWordEnabled: Boolean
+        get() = storage.getBoolean(KEY_REBUILD_WORD_ENABLED, false)
+        set(value) {
+            storage.putBoolean(KEY_REBUILD_WORD_ENABLED, value)
+            notifyChanged(KEY_REBUILD_WORD_ENABLED)
+        }
+
+    val wordStateMode: WordStateMode
+        get() = if (rebuildWordEnabled) WordStateMode.REPLAY else WordStateMode.default
+
     var debugModeEnabled: Boolean
         get() = storage.getBoolean(Keys.KEY_DEBUG_MODE_ENABLED, false)
         set(value) {
@@ -272,6 +285,7 @@ class OpenKeySettingsStore(private val storage: KeyValueStorage) {
         standaloneWEnabled = standaloneWEnabled,
         quickTelexEnabled = quickTelexEnabled,
         quickConsonantEnabled = quickConsonantEnabled,
+        rebuildWordEnabled = rebuildWordEnabled,
         debugModeEnabled = debugModeEnabled
     )
 

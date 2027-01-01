@@ -437,7 +437,7 @@ class OpenKeyAndroidAppTest {
             assertTrue("emptyLogs must not be blank for $lang", empty.isNotBlank())
 
             val map = OpenKeyL10n.Debug.getStrings(lang)
-            assertEquals(6, map.size)
+            assertEquals(8, map.size)
         }
 
         // (b) OpenKeyLogger clear and clipboard export test
@@ -732,6 +732,8 @@ class OpenKeyAndroidAppTest {
         val settingsText = settingsFile.readText()
         assertTrue("SettingsActivity must apply safeDrawingPadding and imePadding for Android 15 edge-to-edge", settingsText.contains("safeDrawingPadding()") && settingsText.contains("imePadding()"))
         assertTrue("SettingsActivity must expose standaloneWEnabled, quickTelexEnabled, and quickConsonantEnabled", settingsText.contains("standaloneWEnabled") && settingsText.contains("quickTelexEnabled") && settingsText.contains("quickConsonantEnabled"))
+        assertTrue("SettingsActivity must expose rebuildWordEnabled", settingsText.contains("settingsStore.rebuildWordEnabled = it"))
+        for (text in listOf(imeText, settingsText)) assertTrue("Settings must reach the engine's word state mode", text.contains("wordStateMode = settingsStore.wordStateMode"))
         assertTrue("KeyboardScreen must honor WindowInsets.navigationBars for 3-button nav safety", screenText.contains("WindowInsets.navigationBars"))
     }
 }
