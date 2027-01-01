@@ -121,14 +121,16 @@ object BilingualAutoSwitchEngine {
         val word = state.typingWord.slice(0 until state.index)
         val vowelKeys = setOf(KEY_A, KEY_E, KEY_I, KEY_O, KEY_U, KEY_Y)
         fun isStrokeD(char: UInt) = (char and CHAR_MASK).toUShort() == KEY_D && char.hasCircumflexOrStroke
-        val startsWithStrokeD = word.size >= 2 && isStrokeD(word.first())
+        // `f`, `j`, `w` and `z` are not Vietnamese consonants, so `ddtj` is a slip for `đạt`.
+        val foreignKeys = setOf(KEY_F, KEY_J, KEY_W, KEY_Z)
+        val isStrokeDInitialism = word.size >= 2 && isStrokeD(word.first()) && word.none { (it and CHAR_MASK).toUShort() in foreignKeys }
         val lastKeys = typedKeys.takeLast(2).map { (it and CHAR_MASK).toUShort() }
         return TelexTrace(
             capsKeyCount = typedKeys.count { (it and CAPS_MASK) != 0u },
             hasDiacritic = word.any { it.hasAnyDiacritic },
             onlyTelexTones = state.vInputType == 0 && word.none { it.hasCircumflexOrStroke || it.hasHornOrBreve },
             isStrokeAbbreviation = word.none { (it and CHAR_MASK).toUShort() in vowelKeys } &&
-                (startsWithStrokeD || (word.any(::isStrokeD) && word.count { it.isCaps } >= 2)),
+                (isStrokeDInitialism || (word.any(::isStrokeD) && word.count { it.isCaps } >= 2)),
             endsWithDoubledToneKey = typedKeys.size >= 3 && lastKeys[0] == lastKeys[1] && state.isMarkKey(lastKeys[1]),
             droppedKey = state.droppedKeys.isNotEmpty(),
             spellingLocked = state.tempDisableKey,

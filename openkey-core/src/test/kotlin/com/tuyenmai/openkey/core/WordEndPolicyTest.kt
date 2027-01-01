@@ -94,7 +94,7 @@ class WordEndPolicyTest {
     fun `a stroke d followed by consonants is a Vietnamese abbreviation in any case`() = assertTyping(
         "ddc " to "đc ", "tooi ddc " to "tôi đc ", "with ddc " to "with đc ", "ddk, " to "đk, ", "ddt " to "đt ",
         "Ddc " to "Đc ", "DDC " to "ĐC ",
-        "hdd " to "hdd ", "ddr " to "ddr ", "ddl " to "ddl ", "ddos " to "đó ", "ddwngf " to "đừng ", "ddi " to "đi "
+        "hdd " to "hdd ", "ddr " to "ddr ", "ddl " to "ddl ", "ddtj " to "đạt ", "ddos " to "đó ", "ddwngf " to "đừng ", "ddi " to "đi "
     )
 
     @Test
