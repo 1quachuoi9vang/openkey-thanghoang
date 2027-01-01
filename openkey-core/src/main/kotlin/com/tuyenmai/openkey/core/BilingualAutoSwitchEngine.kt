@@ -68,6 +68,7 @@ object BilingualAutoSwitchEngine {
                 when (decision.reason) {
                     KeepReason.ABBREVIATION, KeepReason.LOCKED -> {
                         // The kept word is not recorded, so older entries no longer describe the text adjacent to the cursor.
+                        if (decision.reason == KeepReason.ABBREVIATION) endSentenceStart(state, breakKeyCode)
                         state.previousWords.clear()
                         state.consecutiveEnglishWordCount = 0
                     }
@@ -119,13 +120,15 @@ object BilingualAutoSwitchEngine {
     private fun telexTrace(state: VietnameseEngineState, typedKeys: List<UInt>): TelexTrace {
         val word = state.typingWord.slice(0 until state.index)
         val vowelKeys = setOf(KEY_A, KEY_E, KEY_I, KEY_O, KEY_U, KEY_Y)
-        val hasStrokeD = word.any { (it and CHAR_MASK).toUShort() == KEY_D && it.hasCircumflexOrStroke }
+        fun isStrokeD(char: UInt) = (char and CHAR_MASK).toUShort() == KEY_D && char.hasCircumflexOrStroke
+        val startsWithStrokeD = word.size >= 2 && isStrokeD(word.first())
         val lastKeys = typedKeys.takeLast(2).map { (it and CHAR_MASK).toUShort() }
         return TelexTrace(
             capsKeyCount = typedKeys.count { (it and CAPS_MASK) != 0u },
             hasDiacritic = word.any { it.hasAnyDiacritic },
             onlyTelexTones = state.vInputType == 0 && word.none { it.hasCircumflexOrStroke || it.hasHornOrBreve },
-            isStrokeAbbreviation = hasStrokeD && word.none { (it and CHAR_MASK).toUShort() in vowelKeys } && word.count { it.isCaps } >= 2,
+            isStrokeAbbreviation = word.none { (it and CHAR_MASK).toUShort() in vowelKeys } &&
+                (startsWithStrokeD || (word.any(::isStrokeD) && word.count { it.isCaps } >= 2)),
             endsWithDoubledToneKey = typedKeys.size >= 3 && lastKeys[0] == lastKeys[1] && state.isMarkKey(lastKeys[1]),
             droppedKey = state.droppedKeys.isNotEmpty(),
             spellingLocked = state.tempDisableKey,

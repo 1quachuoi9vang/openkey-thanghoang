@@ -87,8 +87,36 @@ class WordEndPolicyTest {
     fun `English words outside the lexicon stay as typed`() = assertTyping(
         "with boasts " to "with boasts ", "tooi boasts " to "tôi boasts ", "with wright " to "with wright ",
         "with suite " to "with suite ", "with beta " to "with beta ", "persist " to "persist ",
-        "thx " to "thx ", "hok " to "hok ", "ddc " to "ddc "
+        "thx " to "thx ", "hok " to "hok "
     )
+
+    @Test
+    fun `a stroke d followed by consonants is a Vietnamese abbreviation in any case`() = assertTyping(
+        "ddc " to "đc ", "tooi ddc " to "tôi đc ", "with ddc " to "with đc ", "ddk, " to "đk, ", "ddt " to "đt ",
+        "Ddc " to "Đc ", "DDC " to "ĐC ",
+        "hdd " to "hdd ", "ddr " to "ddr ", "ddl " to "ddl ", "ddos " to "đó ", "ddwngf " to "đừng ", "ddi " to "đi "
+    )
+
+    @Test
+    fun `an abbreviation takes the sentence capital`() {
+        val settings = AutoWordingEngine.shared
+        val before = settings.isEnabled to settings.grammarRepairEnabled
+        settings.isEnabled = true
+        settings.grammarRepairEnabled = true
+        try {
+            assertTyping("xong. ddc roofi " to "xong. Đc rồi ", "xong. DDC roofi " to "xong. ĐC rồi ")
+        } finally {
+            settings.isEnabled = before.first
+            settings.grammarRepairEnabled = before.second
+        }
+    }
+
+    @Test
+    fun `real words one slip away from a lexicon word stay as typed`() {
+        for (word in listOf("wrap", "scrap", "crop", "crops", "fries", "alter", "arise", "exits", "unclear", "necessity", "waffle")) {
+            assertTyping("$word " to "$word ", "with $word " to "with $word ", "tooi $word " to "tôi $word ")
+        }
+    }
 
     @Test
     fun `cancelling a mark by doubling its key still works`() = assertTyping(

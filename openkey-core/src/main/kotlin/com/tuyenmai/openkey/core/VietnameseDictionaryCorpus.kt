@@ -791,6 +791,18 @@ internal object VietnameseDictionaryCorpus {
         "mac", "ios", "win", "bot", "ai", "ml", "llm",
     )
 
+    /** Real words that are kept when typed but never offered as a correction or suggestion. */
+    val englishKnownWords: Set<String> = setOf(
+        "acre", "acres", "alter", "amass", "amassed", "amasses", "amassing", "arise", "ashore", "aspire", "awhile", "beards", "bellow", "bras", "canvass",
+        "caress", "corpse", "countess", "crap", "crease", "crepe", "crop", "crops", "ddl", "ddr", "disarray", "disarrayed", "disarraying", "disarrays", "drown",
+        "esteem", "esteemed", "esteeming", "esteems", "exits", "flours", "fries", "froth", "giraffe", "giraffes", "groan", "harass", "harassed", "harasses", "harassing",
+        "harassment", "hearse", "hoists", "hostess", "minuet", "morasses", "necessitate", "necessitated", "necessitates", "necessitating", "necessities", "necessity", "odors", "opossum", "opossums",
+        "owes", "paraffin", "pats", "pets", "poises", "polo", "posies", "potion", "potions", "pots", "prefect", "puree", "rags", "ratting", "recession",
+        "recessions", "referee", "refereeing", "referees", "resurrect", "resurrected", "resurrecting", "resurrection", "resurrections", "resurrects", "scrap", "secession", "shears", "solider", "sparse",
+        "spears", "stature", "statute", "tariffs", "thirsty", "truest", "trusty", "unclear", "untied", "wadded", "waffle", "waffled", "waffles", "waffling", "wets",
+        "wrap",
+    )
+
     val englishWords: Set<String> = englishPriorityWords + englishLookbackStems + englishExtraWords
     val keepWords: Set<String> = baseKeepWords + englishWords
 

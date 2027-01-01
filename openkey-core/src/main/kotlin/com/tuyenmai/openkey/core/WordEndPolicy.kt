@@ -6,7 +6,7 @@ data class TelexTrace(
     val hasDiacritic: Boolean = false,
     /** Every mark in the word is a tone, and the input type is Telex. */
     val onlyTelexTones: Boolean = false,
-    /** An uppercase `Đ` abbreviation without vowels, such as `ĐT`. */
+    /** No vowels, and either a leading `đ` in any case (`đc`, `ĐT`) or an uppercase word with `Đ` (`HĐ`). */
     val isStrokeAbbreviation: Boolean = false,
     val endsWithDoubledToneKey: Boolean = false,
     /** A doubled key cancelled a mark and was dropped from the composed word. */
@@ -105,7 +105,7 @@ private class WordEndEvaluation(private val input: WordEndInput, private val dic
     }
 
     fun decide(): WordEndDecision {
-        if (telex.isStrokeAbbreviation) return WordEndDecision.Keep(KeepReason.ABBREVIATION)
+        if (telex.isStrokeAbbreviation && (telex.capsKeyCount >= 2 || !typedIsEnglish)) return keepAbbreviation()
         val locked = input.lockedWord?.lowercase()
         if (locked != null && (locked == typedLower || locked == acceptedLower)) return WordEndDecision.Keep(KeepReason.LOCKED)
         if (doubledToneKey && composedLower == typedLower.dropLast(1)) return WordEndDecision.Keep(KeepReason.DOUBLED_TONE_KEY)
@@ -125,6 +125,13 @@ private class WordEndEvaluation(private val input: WordEndInput, private val dic
             else -> WordEndDecision.Keep(KeepReason.NO_BETTER_TEXT)
         }
     }
+
+    private fun keepAbbreviation(): WordEndDecision {
+        val cased = WordEndPolicy.matchCase(input.composed, startsSentence())
+        return if (cased == input.composed) WordEndDecision.Keep(KeepReason.ABBREVIATION) else WordEndDecision.Correct(cased)
+    }
+
+    private fun startsSentence() = context.startsSentence && context.wordStartOk && atSpace && composedLower != "i" && typedLower != "i"
 
     private fun isDuplicateEnglishWord(): Boolean {
         if (!input.bilingual || !input.grammar || !atSpace) return false
@@ -155,8 +162,7 @@ private class WordEndEvaluation(private val input: WordEndInput, private val dic
 
     private fun correctWord(pairWord: String?, winner: RestoreSource?): String? {
         val corrected = pairWord ?: contraction() ?: typoCorrection()
-        val startsSentence = context.startsSentence && context.wordStartOk && atSpace && composedLower != "i" && typedLower != "i"
-        val cased = if (startsSentence) {
+        val cased = if (startsSentence()) {
             (corrected ?: textOf(winner)).let { word -> word.replaceFirstChar { it.uppercase() }.takeIf { corrected != null || it != word } }
         } else corrected
         return cased.takeIf { it != input.composed }
