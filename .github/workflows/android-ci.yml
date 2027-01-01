@@ -2,8 +2,8 @@ name: Android CI/CD
 
 on:
   push:
+    # No tag trigger: publishing a draft creates its v* tag, which would rebuild and re-upload the same release.
     branches: [ "master", "main" ]
-    tags: [ "v*" ]
   pull_request:
     branches: [ "master", "main" ]
   workflow_dispatch:
@@ -74,17 +74,36 @@ jobs:
         id: version
         env:
           PUBLISH_PUBLICLY: ${{ inputs.publish_publicly }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           COMMIT_COUNT=$(git rev-list --count HEAD)
           VERSION_CODE=$((COMMIT_COUNT + 200))
-          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            TAG_NAME="${GITHUB_REF_NAME}"
-            RELEASE_TITLE="OpenKey Android ${GITHUB_REF_NAME}"
-          else
-            TAG_NAME="v1.0.${VERSION_CODE}"
-            RELEASE_TITLE="OpenKey Android v1.0.${VERSION_CODE}"
+          TAG_NAME="v1.0.${VERSION_CODE}"
+          RELEASE_TITLE="OpenKey Android ${TAG_NAME}"
+          SHOULD_RELEASE="true"
+
+          # A version belongs to one commit: never retarget a tag or draft, never overwrite a published APK.
+          if git show-ref --verify --quiet "refs/tags/${TAG_NAME}"; then
+            TAG_SHA=$(git rev-parse "refs/tags/${TAG_NAME}^{commit}")
+            if [[ "${TAG_SHA}" != "${GITHUB_SHA}" ]]; then
+              echo "::error::Tag ${TAG_NAME} points at ${TAG_SHA}, not the built commit ${GITHUB_SHA}"
+              exit 1
+            fi
           fi
+          EXISTING=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+            --jq ".[] | select(.tag_name == \"${TAG_NAME}\") | \"\(.draft) \(.target_commitish)\"")
+          while read -r REL_DRAFT REL_TARGET; do
+            [[ -n "${REL_DRAFT}" ]] || continue
+            if [[ "${REL_DRAFT}" == "false" ]]; then
+              echo "::notice::${TAG_NAME} is already published; leaving it unchanged"
+              SHOULD_RELEASE="false"
+            elif [[ "${REL_TARGET}" != "${GITHUB_SHA}" ]]; then
+              echo "::error::Draft ${TAG_NAME} targets ${REL_TARGET}, not the built commit ${GITHUB_SHA}"
+              exit 1
+            fi
+          done <<< "${EXISTING}"
+
           if [[ "${PUBLISH_PUBLICLY}" == "true" ]]; then
             IS_DRAFT="false"
           else
@@ -94,12 +113,14 @@ jobs:
           echo "tag_name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
           echo "release_title=${RELEASE_TITLE}" >> "$GITHUB_OUTPUT"
           echo "is_draft=${IS_DRAFT}" >> "$GITHUB_OUTPUT"
+          echo "should_release=${SHOULD_RELEASE}" >> "$GITHUB_OUTPUT"
 
       - name: Publish APK to GitHub Releases (Private Obtainium Draft by Default)
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        if: steps.version.outputs.should_release == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.version.outputs.tag_name }}
+          target_commitish: ${{ github.sha }}
           name: ${{ steps.version.outputs.release_title }}
           draft: ${{ steps.version.outputs.is_draft == 'true' }}
           prerelease: false
@@ -108,7 +129,7 @@ jobs:
           files: app/build/outputs/apk/debug/OpenKey-Android.apk
 
       - name: Prune Older Private Draft Releases (Keep Latest 5)
-        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && steps.version.outputs.is_draft == 'true'
+        if: steps.version.outputs.should_release == 'true' && steps.version.outputs.is_draft == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
