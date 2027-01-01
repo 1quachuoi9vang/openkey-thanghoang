@@ -489,26 +489,9 @@ class OpenKeyAndroidAppTest {
         OpenKeyLogger.shared.isDebugEnabled = false
     }
 
-    // 11. Samsung Galaxy A37 One UI 6/7 Visual Polish and Vector Icons (REQ-020, ADR-021)
+    // 11. Samsung Galaxy A37 One UI 6/7 Candidate Strip Polish (REQ-020, ADR-021); keycaps: KeyButtonTouchTest
     @Test
-    fun testSamsungOneUi6VisualPolishAndVectorIcons() {
-        val possibleKeyButtonPaths = listOf(
-            File("src/main/java/com/tuyenmai/openkey/android/ui/KeyButton.kt"),
-            File("app/src/main/java/com/tuyenmai/openkey/android/ui/KeyButton.kt"),
-            File("../app/src/main/java/com/tuyenmai/openkey/android/ui/KeyButton.kt"),
-            File("Sources/OpenKey/android/app/src/main/java/com/tuyenmai/openkey/android/ui/KeyButton.kt")
-        )
-        val keyButtonFile = possibleKeyButtonPaths.firstOrNull { it.exists() }
-        assertNotNull("KeyButton.kt must exist", keyButtonFile)
-        val keyButtonContent = keyButtonFile!!.readText()
-
-        assertTrue("KeyButton must contain 23.sp", keyButtonContent.contains("23.sp"))
-        assertTrue("KeyButton must contain 21.sp", keyButtonContent.contains("21.sp"))
-        assertTrue("KeyButton must contain 20.sp", keyButtonContent.contains("20.sp"))
-        assertTrue("KeyButton must contain KeyboardVectorIcons", keyButtonContent.contains("KeyboardVectorIcons"))
-        assertTrue("KeyButton must contain pressedKeycapColor", keyButtonContent.contains("pressedKeycapColor"))
-        assertTrue("KeyButton must contain pressedFunctionalKeycapColor", keyButtonContent.contains("pressedFunctionalKeycapColor"))
-
+    fun testSamsungOneUi6CandidateStripPolish() {
         val possibleCandidatePaths = listOf(
             File("src/main/java/com/tuyenmai/openkey/android/ui/CandidateStripView.kt"),
             File("app/src/main/java/com/tuyenmai/openkey/android/ui/CandidateStripView.kt"),
@@ -580,25 +563,6 @@ class OpenKeyAndroidAppTest {
 
         assertFalse("AndroidManifest.xml must not declare INTERNET permission", manifestContent.contains("android.permission.INTERNET"))
         assertFalse("AndroidManifest.xml must not declare ACCESS_NETWORK_STATE permission", manifestContent.contains("android.permission.ACCESS_NETWORK_STATE"))
-    }
-
-    // 14. Voronoi Touch Hit-Box Seam Elimination (REQ-026, ADR-027, AC-026.1)
-    @Test
-    fun testKeyButtonPointerInputBeforePadding() {
-        val possiblePaths = listOf(
-            File("src/main/java/com/tuyenmai/openkey/android/ui/KeyButton.kt"),
-            File("app/src/main/java/com/tuyenmai/openkey/android/ui/KeyButton.kt"),
-            File("../app/src/main/java/com/tuyenmai/openkey/android/ui/KeyButton.kt"),
-            File("Sources/OpenKey/android/app/src/main/java/com/tuyenmai/openkey/android/ui/KeyButton.kt")
-        )
-        val file = possiblePaths.firstOrNull { it.exists() }
-        assertNotNull("KeyButton.kt must exist", file)
-        val content = file!!.readText()
-        val pointerIndex = content.indexOf(".pointerInput(key)")
-        val paddingIndex = content.indexOf(".padding(horizontal = gapH, vertical = gapV)")
-        assertTrue("pointerInput must exist in KeyButton.kt", pointerIndex != -1)
-        assertTrue("padding must exist in KeyButton.kt", paddingIndex != -1)
-        assertTrue("pointerInput must appear before padding in KeyButton.kt", pointerIndex < paddingIndex)
     }
 
     // 15. Codebase Modularity & Shared Lexicon Invariants (REQ-028, ADR-029, AC-028.2–AC-028.4)
@@ -718,17 +682,7 @@ class OpenKeyAndroidAppTest {
             sentCodes
         )
 
-        // Verify KeyButton, KeyboardScreen, OpenKeyImeService, SettingsActivity Stage 2B wiring
-        val keyButtonFile = listOf(
-            File("src/main/java/com/tuyenmai/openkey/android/ui/KeyButton.kt"),
-            File("app/src/main/java/com/tuyenmai/openkey/android/ui/KeyButton.kt")
-        ).first { it.exists() }
-        val keyButtonText = keyButtonFile.readText()
-        assertTrue(keyButtonText.contains("rememberUpdatedState"))
-        assertTrue(keyButtonText.contains("stableTouchIdentity"))
-        assertTrue(keyButtonText.contains("HapticFeedbackConstants.LONG_PRESS"))
-        assertTrue(keyButtonText.contains("showInputMethodPicker"))
-
+        // Verify KeyboardScreen, OpenKeyImeService, SettingsActivity Stage 2B wiring
         val screenFile = listOf(
             File("src/main/java/com/tuyenmai/openkey/android/ui/KeyboardScreen.kt"),
             File("app/src/main/java/com/tuyenmai/openkey/android/ui/KeyboardScreen.kt")
