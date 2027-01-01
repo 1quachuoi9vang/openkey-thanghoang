@@ -298,6 +298,7 @@ class VietnameseDictionary private constructor() {
 
     fun findVietnameseSpatialCandidates(rawLower: String, composedLower: String, previousWord: String? = null, limit: Int = 3): List<String> {
         if (rawLower.length < 3 || isValidVietnameseSyllable(composedLower) || isEnglishWord(rawLower) || isEnglishWord(composedLower) || keepWords.contains(rawLower)) return emptyList()
+        if (VietnamesePhonotacticsValidator.isForeignWordWithoutTelexEvidence(rawLower)) return emptyList()
 
         data class CandidateMatch(val syllable: String, val isFullTelex: Boolean, val isExactMatch: Boolean, val isOnsetRepaired: Boolean, val isDirectZeroEdit: Boolean, val isDeletion: Boolean, val isInsertion: Boolean = false)
 
