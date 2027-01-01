@@ -3,7 +3,6 @@ telex/space	boong	boong 	bông
 telex/comma	boong	boong,	bông,
 telex/period	boong	boong.	bông.
 telex/backspace-space	buoongr	buổn 	buông 
-telex/backspace-space	buwng	bưn 	bún 
 telex/backspace-space	buowngs	bướn 	bương 
 telex/backspace-space	buowngf	bườn 	bương 
 telex/backspace-space	buowngr	bưởn 	bương 
@@ -63,7 +62,6 @@ telex/period	chuys	chúy.	chuý.
 telex/space	chuyx	chũy 	chuỹ 
 telex/comma	chuyx	chũy,	chuỹ,
 telex/period	chuyx	chũy.	chuỹ.
-telex/backspace-space	chuwng	chưn 	chún 
 telex/space	choaj	chọa 	choạ 
 telex/comma	choaj	chọa,	choạ,
 telex/period	choaj	chọa.	choạ.
@@ -106,8 +104,6 @@ telex/space	coaor	coảo 	coaỏ
 telex/comma	coaor	coảo,	coaỏ,
 telex/period	coaor	coảo.	coaỏ.
 telex/backspace-space	cuoongr	cuổn 	cuông 
-telex/backspace-space	cuwng	cưn 	cún 
-telex/backspace-space	cuowng	cươn 	dươn 
 telex/backspace-space	cuowngs	cướn 	cương 
 telex/backspace-space	cuowngf	cườn 	cương 
 telex/backspace-space	cuowngr	cưởn 	cương 
@@ -152,8 +148,6 @@ telex/period	duys	dúy.	duý.
 telex/space	duyx	dũy 	duỹ 
 telex/comma	duyx	dũy,	duỹ,
 telex/period	duyx	dũy.	duỹ.
-telex/backspace-space	duwng	dưn 	dún 
-telex/backspace-space	daatj	dậ 	data 
 telex/backspace-space	dawns	dắ 	dawn 
 telex/backspace-space	dawnf	dằ 	dawn 
 telex/backspace-space	dawnr	dẳ 	dawn 
@@ -206,7 +200,6 @@ telex/period	gieps	giép.	giếp.
 telex/space	giets	giét 	giết 
 telex/comma	giets	giét,	giết,
 telex/period	giets	giét.	giết.
-telex/backspace-space	giuwng	giưn 	giún 
 telex/space	giemj	giẹm 	giệm 
 telex/comma	giemj	giẹm,	giệm,
 telex/period	giemj	giẹm.	giệm.
@@ -271,13 +264,8 @@ telex/space	goax	gõa 	goã
 telex/comma	goax	gõa,	goã,
 telex/period	goax	gõa.	goã.
 telex/backspace-space	guif	gù 	gui 
-telex/backspace-space	gungf	gùn 	gủng 
 telex/backspace-space	guis	gú 	gui 
-telex/backspace-space	gungs	gún 	gủng 
 telex/backspace-space	guix	gũ 	gui 
-telex/backspace-space	gungx	gũn 	gủng 
-telex/backspace-space	guwng	gưn 	gự 
-telex/backspace-space	guowng	gươn 	bươn 
 telex/backspace-space	guowngs	gướn 	gương 
 telex/backspace-space	guowngf	gườn 	gương 
 telex/backspace-space	guowngr	gưởn 	gương 
@@ -290,9 +278,7 @@ telex/space	goar	gỏa 	goả
 telex/comma	goar	gỏa,	goả,
 telex/period	goar	gỏa.	goả.
 telex/backspace-space	guij	gụ 	gui 
-telex/backspace-space	gungj	gụn 	gủng 
 telex/backspace-space	guir	gủ 	gui 
-telex/backspace-space	gungr	gủn 	gủng 
 telex/backspace-space	guwngs	gứn 	gưng 
 telex/backspace-space	guwngf	gừn 	gưng 
 telex/backspace-space	guwngr	gửn 	gưng 
@@ -316,9 +302,7 @@ telex/period	hoaor	hoảo.	hoaỏ.
 telex/space	huow	huơ 	hươ 
 telex/comma	huow	huơ,	hươ,
 telex/period	huow	huơ.	hươ.
-telex/backspace-space	huoots	huố 	hoot 
 telex/backspace-space	huoongr	huổn 	huông 
-telex/backspace-space	huootj	huộ 	hoot 
 telex/space	hoaf	hòa 	hoà 
 telex/comma	hoaf	hòa,	hoà,
 telex/period	hoaf	hòa.	hoà.
@@ -346,8 +330,6 @@ telex/period	huys	húy.	huý.
 telex/space	huyx	hũy 	huỹ 
 telex/comma	huyx	hũy,	huỹ,
 telex/period	huyx	hũy.	huỹ.
-telex/backspace-space	huwng	hưn 	hún 
-telex/backspace-space	huowng	hươn 	bươn 
 telex/backspace-space	huowngs	hướn 	hương 
 telex/backspace-space	huowngf	hườn 	hương 
 telex/backspace-space	huowngr	hưởn 	hương 
@@ -426,8 +408,6 @@ telex/period	khuys	khúy.	khuý.
 telex/space	khuyx	khũy 	khuỹ 
 telex/comma	khuyx	khũy,	khuỹ,
 telex/period	khuyx	khũy.	khuỹ.
-telex/backspace-space	khuwng	khưn 	khún 
-telex/backspace-space	khuowng	khươn 	khươm 
 telex/backspace-space	khuowngs	khướn 	khương 
 telex/backspace-space	khuowngf	khườn 	khương 
 telex/backspace-space	khuowngr	khưởn 	khương 
@@ -456,8 +436,6 @@ telex/backspace-space	khuwngf	khừn 	khưng
 telex/backspace-space	khuwngr	khửn 	khưng 
 telex/backspace-space	khuwngx	khữn 	khưng 
 telex/backspace-space	khuwngj	khựn 	khưng 
-telex/backspace-space	kieeps	kiế 	keep 
-telex/backspace-space	kieepj	kiệ 	keep 
 telex/backspace-space	keeps	kế 	keep 
 telex/space	loaof	loào 	loaò 
 telex/comma	loaof	loào,	loaò,
@@ -504,7 +482,6 @@ telex/backspace-space	lawn	lă 	law
 telex/space	luyx	lũy 	luỹ 
 telex/comma	luyx	lũy,	luỹ,
 telex/period	luyx	lũy.	luỹ.
-telex/backspace-space	luwng	lưn 	lún 
 telex/space	loaj	lọa 	loạ 
 telex/comma	loaj	lọa,	loạ,
 telex/period	loaj	lọa.	loạ.
@@ -533,7 +510,6 @@ telex/backspace-space	luwngr	lửn 	lưng
 telex/backspace-space	luwngx	lữn 	lưng 
 telex/backspace-space	luwngj	lựn 	lưng 
 telex/backspace-space	muoongr	muổn 	muông 
-telex/backspace-space	muwng	mưn 	mún 
 telex/backspace-space	meets	mế 	meet 
 telex/backspace-space	meetj	mệ 	meet 
 telex/backspace-space	moots	mố 	moot 
@@ -586,8 +562,6 @@ telex/period	nguys	ngúy.	nguý.
 telex/space	nguyx	ngũy 	nguỹ 
 telex/comma	nguyx	ngũy,	nguỹ,
 telex/period	nguyx	ngũy.	nguỹ.
-telex/backspace-space	nguwng	ngưn 	ngún 
-telex/backspace-space	nguowng	ngươn 	ngươm 
 telex/backspace-space	nguowngs	ngướn 	ngương 
 telex/backspace-space	nguowngf	ngườn 	ngương 
 telex/backspace-space	nguowngr	ngưởn 	ngương 
@@ -659,8 +633,6 @@ telex/period	nhuys	nhúy.	nhuý.
 telex/space	nhuyx	nhũy 	nhuỹ 
 telex/comma	nhuyx	nhũy,	nhuỹ,
 telex/period	nhuyx	nhũy.	nhuỹ.
-telex/backspace-space	nhuwng	nhưn 	nhún 
-telex/backspace-space	nhuowng	nhươn 	nhươm 
 telex/backspace-space	nhuowngs	nhướn 	nhương 
 telex/backspace-space	nhuowngf	nhườn 	nhương 
 telex/backspace-space	nhuowngr	nhưởn 	nhương 
@@ -726,8 +698,6 @@ telex/period	nuyx	nũy.	nuỹ.
 telex/space	nuwa	nưa 	nữa 
 telex/comma	nuwa	nưa,	nữa,
 telex/period	nuwa	nưa.	nữa.
-telex/backspace-space	nuwng	nưn 	nún 
-telex/backspace-space	nuowng	nươn 	bươn 
 telex/backspace-space	nuowngs	nướn 	nương 
 telex/backspace-space	nuowngf	nườn 	nương 
 telex/backspace-space	nuowngr	nưởn 	nương 
@@ -766,8 +736,6 @@ telex/space	oaor	oảo 	oaỏ
 telex/comma	oaor	oảo,	oaỏ,
 telex/period	oaor	oảo.	oaỏ.
 telex/backspace-space	phuoongr	phuổn 	phuông 
-telex/backspace-space	phuwng	phưn 	phún 
-telex/backspace-space	phuowng	phươn 	phươm 
 telex/backspace-space	phuowngs	phướn 	phương 
 telex/backspace-space	phuowngf	phườn 	phương 
 telex/backspace-space	phuowngr	phưởn 	phương 
@@ -834,7 +802,6 @@ telex/backspace-space	rawn	ră 	raw
 telex/space	ruyx	rũy 	ruỹ 
 telex/comma	ruyx	rũy,	ruỹ,
 telex/period	ruyx	rũy.	ruỹ.
-telex/backspace-space	ruwng	rưn 	rún 
 telex/backspace-space	richj	rịc 	rich 
 telex/space	roaj	rọa 	roạ 
 telex/comma	roaj	rọa,	roạ,
@@ -873,9 +840,7 @@ telex/period	soaoj	soạo.	soaọ.
 telex/space	soaor	soảo 	soaỏ 
 telex/comma	soaor	soảo,	soaỏ,
 telex/period	soaor	soảo.	soaỏ.
-telex/backspace-space	suychs	suýc 	such 
 telex/backspace-space	suoongr	suổn 	suông 
-telex/backspace-space	suychj	suỵc 	such 
 telex/space	soaf	sòa 	soà 
 telex/comma	soaf	sòa,	soà,
 telex/period	soaf	sòa.	soà.
@@ -896,7 +861,6 @@ telex/backspace-space	sawn	să 	saw
 telex/space	suyx	sũy 	suỹ 
 telex/comma	suyx	sũy,	suỹ,
 telex/period	suyx	sũy.	suỹ.
-telex/backspace-space	suwng	sưn 	sún 
 telex/space	sees	sế 	sees 
 telex/comma	sees	sế,	sees,
 telex/period	sees	sế.	sees.
@@ -955,11 +919,8 @@ telex/period	thuys	thúy.	thuý.
 telex/space	thuyx	thũy 	thuỹ 
 telex/comma	thuyx	thũy,	thuỹ,
 telex/period	thuyx	thũy.	thuỹ.
-telex/backspace-space	thuwng	thưn 	thún 
 telex/backspace-space	thaats	thấ 	that 
 telex/backspace-space	thaatj	thậ 	that 
-telex/backspace-space	thawts	thắ 	that 
-telex/backspace-space	thawtj	thặ 	that 
 telex/space	thoaj	thọa 	thoạ 
 telex/comma	thoaj	thọa,	thoạ,
 telex/period	thoaj	thọa.	thoạ.
@@ -1008,7 +969,6 @@ telex/space	troaor	troảo 	troaỏ
 telex/comma	troaor	troảo,	troaỏ,
 telex/period	troaor	troảo.	troaỏ.
 telex/backspace-space	truoongr	truổn 	truông 
-telex/backspace-space	trichs	tríc 	rich 
 telex/space	troaf	tròa 	troà 
 telex/comma	troaf	tròa,	troà,
 telex/period	troaf	tròa.	troà.
@@ -1027,15 +987,9 @@ telex/period	truys	trúy.	truý.
 telex/space	truyx	trũy 	truỹ 
 telex/comma	truyx	trũy,	truỹ,
 telex/period	truyx	trũy.	truỹ.
-telex/backspace-space	truwng	trưn 	trún 
-telex/backspace-space	traaps	trấ 	trap 
-telex/backspace-space	traapj	trậ 	trap 
-telex/backspace-space	trawps	trắ 	trap 
-telex/backspace-space	trawpj	trặ 	trap 
 telex/space	trees	trế 	trees 
 telex/comma	trees	trế,	trees,
 telex/period	trees	trế.	trees.
-telex/backspace-space	trichj	trịc 	rich 
 telex/space	troaj	trọa 	troạ 
 telex/comma	troaj	trọa,	troạ,
 telex/period	troaj	trọa.	troạ.
@@ -1083,8 +1037,6 @@ telex/period	tuys	túy.	tuý.
 telex/space	tuyx	tũy 	tuỹ 
 telex/comma	tuyx	tũy,	tuỹ,
 telex/period	tuyx	tũy.	tuỹ.
-telex/backspace-space	tuwng	tưn 	tún 
-telex/backspace-space	tuowng	tươn 	rươn 
 telex/backspace-space	tuowngs	tướn 	tương 
 telex/backspace-space	tuowngf	tườn 	tương 
 telex/backspace-space	tuowngr	tưởn 	tương 
@@ -1118,7 +1070,6 @@ telex/space	voocj	voọc 	vộc
 telex/comma	voocj	voọc,	vộc,
 telex/period	voocj	voọc.	vộc.
 telex/backspace-space	vuoongr	vuổn 	vuông 
-telex/backspace-space	vuwng	vưn 	vún 
 telex/backspace-space	vuwngs	vứn 	vưng 
 telex/backspace-space	vuwngf	vừn 	vưng 
 telex/backspace-space	vuwngr	vửn 	vưng 
@@ -1173,8 +1124,6 @@ telex/period	xuys	xúy.	xuý.
 telex/space	xuyx	xũy 	xuỹ 
 telex/comma	xuyx	xũy,	xuỹ,
 telex/period	xuyx	xũy.	xuỹ.
-telex/backspace-space	xuwng	xưn 	xún 
-telex/backspace-space	xuowng	xươn 	sươn 
 telex/backspace-space	xuowngs	xướn 	xương 
 telex/backspace-space	xuowngf	xườn 	xương 
 telex/backspace-space	xuowngr	xưởn 	xương 
@@ -1261,7 +1210,6 @@ telex/period	dduys	đúy.	đuý.
 telex/space	dduyx	đũy 	đuỹ 
 telex/comma	dduyx	đũy,	đuỹ,
 telex/period	dduyx	đũy.	đuỹ.
-telex/backspace-space	dduwng	đưn 	đún 
 telex/space	ddoaj	đọa 	đoạ 
 telex/comma	ddoaj	đọa,	đoạ,
 telex/period	ddoaj	đọa.	đoạ.
@@ -1282,7 +1230,6 @@ telex/backspace-space	dduwngj	đựn 	đưng
 telex/space	uyx	ũy 	uỹ 
 telex/comma	uyx	ũy,	uỹ,
 telex/period	uyx	ũy.	uỹ.
-telex/backspace-space	uwng	ưn 	ún 
 telex/space	oaj	ọa 	oạ 
 telex/comma	oaj	ọa,	oạ,
 telex/period	oaj	ọa.	oạ.
@@ -1508,11 +1455,8 @@ vni/space	goa4	gõa 	goã
 vni/comma	goa4	gõa,	goã,
 vni/period	goa4	gõa.	goã.
 vni/backspace-space	gui2	gù 	gui 
-vni/backspace-space	gung2	gùn 	gủng 
 vni/backspace-space	gui1	gú 	gui 
-vni/backspace-space	gung1	gún 	gủng 
 vni/backspace-space	gui4	gũ 	gui 
-vni/backspace-space	gung4	gũn 	gủng 
 vni/space	goa5	gọa 	goạ 
 vni/comma	goa5	gọa,	goạ,
 vni/period	goa5	gọa.	goạ.
@@ -1520,9 +1464,7 @@ vni/space	goa3	gỏa 	goả
 vni/comma	goa3	gỏa,	goả,
 vni/period	goa3	gỏa.	goả.
 vni/backspace-space	gui5	gụ 	gui 
-vni/backspace-space	gung5	gụn 	gủng 
 vni/backspace-space	gui3	gủ 	gui 
-vni/backspace-space	gung3	gủn 	gủng 
 vni/space	hoao2	hoào 	hoaò 
 vni/comma	hoao2	hoào,	hoaò,
 vni/period	hoao2	hoào.	hoaò.
@@ -1969,8 +1911,6 @@ vni/period	soao5	soạo.	soaọ.
 vni/space	soao3	soảo 	soaỏ 
 vni/comma	soao3	soảo,	soaỏ,
 vni/period	soao3	soảo.	soaỏ.
-vni/backspace-space	suych1	suýc 	such 
-vni/backspace-space	suych5	suỵc 	such 
 vni/space	soa2	sòa 	soà 
 vni/comma	soa2	sòa,	soà,
 vni/period	soa2	sòa.	soà.
@@ -2076,7 +2016,6 @@ vni/period	troao5	troạo.	troaọ.
 vni/space	troao3	troảo 	troaỏ 
 vni/comma	troao3	troảo,	troaỏ,
 vni/period	troao3	troảo.	troaỏ.
-vni/backspace-space	trich1	tríc 	rich 
 vni/space	troa2	tròa 	troà 
 vni/comma	troa2	tròa,	troà,
 vni/period	troa2	tròa.	troà.
@@ -2095,7 +2034,6 @@ vni/period	truy1	trúy.	truý.
 vni/space	truy4	trũy 	truỹ 
 vni/comma	truy4	trũy,	truỹ,
 vni/period	truy4	trũy.	truỹ.
-vni/backspace-space	trich5	trịc 	rich 
 vni/space	troa5	trọa 	troạ 
 vni/comma	troa5	trọa,	troạ,
 vni/period	troa5	trọa.	troạ.

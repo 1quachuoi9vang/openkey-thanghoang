@@ -77,6 +77,11 @@ OpenKey Android is a 100% offline, privacy-first Vietnamese + English Input Meth
    - `BilingualAutoSwitchEngine.evaluateWordBreakRestore` must remain `< 120` lines, delegating to single-responsibility helpers (`<= 65` lines each) and `emitHookReplacement`.
 9. **Secure Input Redaction in Debug Mode (`REQ-017`, `ADR-017`)**:
    - `OpenKeyLogger.kt` must use lazy closure evaluation (`() -> String`) and never log keystroke values when `isSecureField == true`.
+10. **One Decision & One Undo Record per Word End**:
+   - `WordEndPolicy.decide` is the only place that chooses between keeping, restoring and correcting a finished word, in both layouts. It is pure: `BilingualAutoSwitchEngine` and `AutoWordingEngine` build its input and apply its result. Never add a correction rule outside it.
+   - Generated corrections must reach `WordEndScores.requiredMargin` (`5`, or `1` for a Vietnamese fix after an English word). Curated typos and contractions skip the margin.
+   - `WordEndCorpusTest` gates every score change. Tune on its `TUNING` half only, and never loosen a gate to make a change pass.
+   - Every rewrite arms `VietnameseEngineState.wordEndUndo`; keeping a word never does. The first Backspace restores the original text and locks that word.
 
 ---
 

@@ -77,4 +77,58 @@ class WordEndPolicyTest {
         assertEquals(asTyped, english("teh", grammar = false))
         assertEquals(asTyped, english("teh", wordStartOk = false))
     }
+
+    private fun typeInVietnameseLayout(text: String) = BilingualAutoSwitchTest.VirtualScreen().apply { typeASCII(text) }.text
+
+    private fun assertTyping(vararg cases: Pair<String, String>) =
+        cases.forEach { (typed, expected) -> assertEquals(expected, typeInVietnameseLayout(typed), "Typing '$typed'") }
+
+    @Test
+    fun `English words outside the lexicon stay as typed`() = assertTyping(
+        "with boasts " to "with boasts ", "tooi boasts " to "tôi boasts ", "with wright " to "with wright ",
+        "with suite " to "with suite ", "with beta " to "with beta ", "persist " to "persist ",
+        "thx " to "thx ", "hok " to "hok ", "ddc " to "ddc "
+    )
+
+    @Test
+    fun `cancelling a mark by doubling its key still works`() = assertTyping(
+        "tesst " to "test ", "casst " to "cast ", "iff " to "if ", "with iff " to "with iff "
+    )
+
+    @Test
+    fun `a key dropped by spelling checks comes back unless it was doubled, also with auto-restore off`() {
+        fun decide(typed: String, accepted: String) = WordEndPolicy.decide(
+            WordEndInput(
+                typed = typed, accepted = accepted, composed = accepted, bilingual = false,
+                telex = TelexTrace(droppedKey = true, spellingLocked = true), context = after()
+            )
+        )
+        assertEquals(Restore(RestoreSource.TYPED), decide("disaster", "disater"))
+        assertEquals(Restore(RestoreSource.ACCEPTED), decide("casstle", "castle"))
+    }
+
+    @Test
+    fun `Vietnamese readings of loanwords still win`() = assertTyping(
+        "meme " to "mêm ", "taxi " to "tãi ", "mongo " to "mông ", "with meme " to "with mêm "
+    )
+
+    @Test
+    fun `an English fix needs a margin of 5`() = assertTyping(
+        "with dierctor " to "with director ", "tooi dierctor " to "tôi director ",
+        "with poeople " to "with poeople ", "tooi poeople " to "tôi poeople "
+    )
+
+    @Test
+    fun `a Vietnamese fix needs a margin of 1 after English and 5 otherwise`() = assertTyping(
+        "with uboonf " to "with buồn ", "with bhoonf " to "with bhoonf ", "tooi bhoonf " to "tôi buồn "
+    )
+
+    @Test
+    fun `both layouts give the same English corrections`() {
+        for (word in listOf("teh", "dierctor", "poeople", "suite", "beta", "boasts", "somethnig", "dont")) {
+            val context = WordContext(previousWords = listOf(previous("with")))
+            val english = WordEndPolicy.decide(WordEndInput(typed = word, vietnameseLayout = false, context = context))
+            assertEquals(english, decide(word, context = context), word)
+        }
+    }
 }
