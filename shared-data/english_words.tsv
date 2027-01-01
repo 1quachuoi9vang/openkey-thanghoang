@@ -5,7 +5,6 @@ priority	tested
 priority	tester
 priority	list
 priority	lists
-priority	this
 priority	best
 priority	rest
 priority	west
@@ -231,8 +230,6 @@ priority	oppose
 priority	vars
 priority	chars
 priority	cors
-priority	nums
-priority	docs
 priority	args
 priority	opts
 priority	props
@@ -247,13 +244,11 @@ priority	apis
 priority	sdks
 priority	cli
 priority	gui
-priority	tree
 priority	trees
 priority	free
 priority	three
 priority	agree
 priority	degree
-priority	see
 priority	sees
 priority	seed
 priority	seeds
@@ -414,9 +409,7 @@ priority	bliss
 priority	hiss
 priority	swiss
 priority	abyss
-priority	mix
 priority	fix
-priority	box
 priority	fox
 priority	wax
 priority	fax
@@ -704,6 +697,13 @@ lookback	nuts
 lookback	coast
 lookback	usa
 lookback	jet
+lookback	this
+lookback	tree
+lookback	see
+lookback	docs
+lookback	mix
+lookback	box
+lookback	nums
 extra	been
 extra	the
 extra	and

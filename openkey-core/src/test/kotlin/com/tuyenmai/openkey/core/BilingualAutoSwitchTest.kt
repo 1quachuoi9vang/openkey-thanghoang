@@ -125,9 +125,9 @@ class BilingualAutoSwitchTest {
     @Test
     fun testStandaloneEnglishCollisionsAndMixedSentences() {
         val collisionWords = listOf(
-            "test ", "list ", "this ", "best ", "more ", "core ", "view ", "show ", "flow ",
-            "user ", "vars ", "chars ", "docs ", "work ", "word ", "tree ", "free ", "see ",
-            "add ", "mix ", "fix ", "box "
+            "test ", "list ", "best ", "more ", "core ", "view ", "show ", "flow ",
+            "user ", "vars ", "chars ", "work ", "word ", "free ",
+            "add ", "fix "
         )
         for (w in collisionWords) {
             val screen = VirtualScreen()
@@ -167,7 +167,12 @@ class BilingualAutoSwitchTest {
             "too much " to "too much ",
             "me too " to "me too ",
             "it is too late " to "it is too late ",
-            "this is good too " to "this is good too "
+            "this is good too " to "this is good too ",
+            "this sinh " to "thí sinh ", "cas tree " to "cá trê ", "see " to "sê ", "docs " to "dóc ",
+            "mix " to "mĩ ", "box coong " to "bõ công ", "nums " to "núm ",
+            "this is " to "this is ", "this file " to "this file ", "like this " to "like this ",
+            "see you " to "see you ", "tree view " to "tree view ", "docs file " to "docs file ",
+            "open the box " to "open the box ", "nuwowcs vowi " to "nước vơi ", "nhaf nguowi " to "nhà ngươi "
         )
         for ((input, expected) in cases) {
             val screen = VirtualScreen()
@@ -1160,10 +1165,10 @@ class BilingualAutoSwitchTest {
     @Test
     fun testFirstBackspaceRevertsConversionSecondDeletes() {
         val cases = listOf(
-            Triple("this ", "thí", "th"),
-            Triple("this,", "thí", "th"),
-            Triple("this.", "thí", "th"),
-            Triple("this?", "thí", "th"),
+            Triple("test ", "tét", "té"),
+            Triple("test,", "tét", "té"),
+            Triple("test.", "tét", "té"),
+            Triple("test?", "tét", "té"),
             Triple("too much ", "tô much", "tô muc"),
             Triple("cho too much ", "cho tô much", "cho tô muc"),
             Triple("the the ", "the the", "the th"),
@@ -1193,16 +1198,16 @@ class BilingualAutoSwitchTest {
     // 28. Stage 2B: PAR-03 Single-Backspace Undo, Double-Space Period, and previousWords Reset
     @Test
     fun testStage2BPar03UndoDoubleSpacePeriodAndPreviousWordsReset() {
-        // 1. Single-backspace undo: "this " (priority EN word) + Backspace -> "thí"
+        // 1. Single-backspace undo: "test " (priority EN word) + Backspace -> "tét"
         val undoScreen = VirtualScreen()
-        undoScreen.typeASCII("this ")
-        assertEquals("this ", undoScreen.text)
+        undoScreen.typeASCII("test ")
+        assertEquals("test ", undoScreen.text)
         val snapUndo = undoScreen.typeKey(VietnameseData.KEY_DELETE.toInt())
         assertEquals(HookCodeState.WILL_PROCESS, snapUndo.code)
-        assertEquals("thí", undoScreen.text, "Single backspace after auto-restore 'this ' must undo to 'thí'")
-        // Pressing Space again after undo must keep "thí " (undoneRawWord lock)
+        assertEquals("tét", undoScreen.text, "Single backspace after auto-restore 'test ' must undo to 'tét'")
+        // Pressing Space again after undo must keep "tét " (undoneRawWord lock)
         undoScreen.typeChar(' ')
-        assertEquals("thí ", undoScreen.text, "Undone word must not re-restore on immediate Space")
+        assertEquals("tét ", undoScreen.text, "Undone word must not re-restore on immediate Space")
 
         // 2. "was\n" + Backspace must NOT trigger undo (trailingCount == 0)
         val enterScreen = VirtualScreen()

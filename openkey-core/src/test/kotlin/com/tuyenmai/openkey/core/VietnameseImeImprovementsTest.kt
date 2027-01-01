@@ -481,8 +481,8 @@ class VietnameseImeImprovementsTest {
         assertEquals(listOf("teh", "te", "te"), run(0, "teh,<<"))
         assertEquals(listOf("teh", "teh "), run(0, "teh < "))
         assertEquals(listOf("the", "the"), run(0, "the <"))
-        assertEquals(listOf("thí", "th", "th"), run(1, "this <<"))
-        assertEquals(listOf("thí", "th", "th"), run(1, "this,<<"))
+        assertEquals(listOf("tét", "té", "té"), run(1, "test <<"))
+        assertEquals(listOf("tét", "té", "té"), run(1, "test,<<"))
         assertEquals(listOf("tô much", "tô muc", "tô muc"), run(1, "too much <<"))
     }
 }
