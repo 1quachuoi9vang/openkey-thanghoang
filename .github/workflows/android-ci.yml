@@ -56,7 +56,7 @@ jobs:
         run: python3 scripts/sync_shared_lexicon.py --check
 
       - name: Run Unit Tests and Assemble APKs
-        run: ./gradlew :openkey-core:test :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease --no-daemon --stacktrace
+        run: ./gradlew :openkey-core:test :openkey-core:replayTest :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease --no-daemon --stacktrace
 
       - name: Collect Release APK
         run: |
