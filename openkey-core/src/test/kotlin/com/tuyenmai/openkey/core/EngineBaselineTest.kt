@@ -14,7 +14,7 @@ import java.util.zip.CRC32
  * Pins what every lexicon entry shows on screen. Baseline files list only entries that deviate from the ideal result
  * for a check, plus a checksum of every intermediate screen. `scripts/update_engine_baseline.sh` regenerates them.
  * A listed line is current behaviour, not approved behaviour: `retype-last-space` lines, for one, are a known fault
- * where backspace pops one raw key per deleted character.
+ * where backspace pops one raw key per deleted character. `replay/` holds the files that differ in [WordStateMode.REPLAY].
  */
 class EngineBaselineTest {
 
@@ -180,8 +180,16 @@ class EngineBaselineTest {
 
     private fun verify(name: String, record: Baseline.() -> Unit) {
         val actual = Baseline().apply(record).lines
-        val file = File("src/test/resources/engine-baseline/$name.tsv")
+        val shared = File("src/test/resources/engine-baseline/$name.tsv")
+        val replay = File("src/test/resources/engine-baseline/replay/$name.tsv")
+        val isReplay = WordStateMode.default == WordStateMode.REPLAY
+        val file = if (isReplay && replay.exists()) replay else shared
         if (System.getenv("OPENKEY_UPDATE_BASELINE") == "1") {
+            if (isReplay) {
+                replay.delete()
+                if (shared.readLines().drop(1) == actual) return
+            }
+            val file = if (isReplay) replay else shared
             file.parentFile.mkdirs()
             file.writeText("# check\tkeys\tideal\tactual\n" + actual.joinToString("\n", postfix = "\n"))
             return

@@ -411,8 +411,12 @@ class VietnameseEngineState(@Volatile internal var wordStateMode: WordStateMode 
         }
     }
 
-    fun saveWord() {
+    fun saveWord() = saveWord(trailingKeys = 0)
+
+    /** [trailingKeys] is how many of the last logged keys are not part of the word. */
+    private fun saveWord(trailingKeys: Int) {
         if (index <= 0) return
+        val isAsTyped = hookOutput.code == HookCodeState.DO_NOTHING && longWordHelper.isEmpty()
         if (longWordHelper.isNotEmpty()) {
             typingStatesData.clear()
             for ((i, valData) in longWordHelper.withIndex()) {
@@ -425,7 +429,7 @@ class VietnameseEngineState(@Volatile internal var wordStateMode: WordStateMode 
             typingStates.add(typingStatesData.toList())
             longWordHelper.clear()
         }
-        typingStates.add(typingWord.slice(0 until index))
+        typingStates.add(SavedWord(typingWord.slice(0 until index), if (isAsTyped) wordLog.save(trailingKeys) else null, wordStartOk))
     }
 
     fun saveWord(keyCode: UInt, count: Int) {
@@ -463,6 +467,7 @@ class VietnameseEngineState(@Volatile internal var wordStateMode: WordStateMode 
             if (consecutiveEnglishWordCount > 0) {
                 consecutiveEnglishWordCount--
             }
+            if (reopenFromKeys(restored)) return
             for (i in restored.indices) {
                 typingWord[i] = restored[i]
                 keyStates[i] = restored[i]
@@ -484,6 +489,20 @@ class VietnameseEngineState(@Volatile internal var wordStateMode: WordStateMode 
             }
         }
         restartWordLog()
+    }
+
+    /** [WordStateMode.LEGACY] reopens a word as if its composed characters were the keys typed. */
+    private fun reopenFromKeys(saved: List<UInt>): Boolean {
+        if (wordStateMode != WordStateMode.REPLAY || saved !is SavedWord) return false
+        val log = saved.log ?: return false
+        if (log.rules != currentWordRules()) return false
+        // The separator may have cleared this, and the word end would then put the raw keys back.
+        wordStartOk = saved.wordStartOk
+        wordLog.resume(log)
+        rebuildWord(wordLog)
+        resetHookOutput()
+        hookOutput.extCode = 2
+        return true
     }
 
     fun restoreWordFromRawKeys(oldScreenLength: Int) {
@@ -1158,7 +1177,7 @@ class VietnameseEngineState(@Volatile internal var wordStateMode: WordStateMode 
             val deduction = if (hookOutput.code == HookCodeState.WILL_PROCESS) hookOutput.backspaceCount else 0
             if (index - deduction > 0) {
                 index--
-                saveWord()
+                saveWord(trailingKeys = 1)
             }
             index = 0
             tempDisableKey = false
