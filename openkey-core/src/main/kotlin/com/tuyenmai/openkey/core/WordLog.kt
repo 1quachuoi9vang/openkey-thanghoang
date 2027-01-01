@@ -40,7 +40,8 @@ internal class WordSeed(
 internal class WordLog {
     var seed = WordSeed()
         private set
-    private var rules: WordRules? = null
+    var rules: WordRules? = null
+        private set
     private val recorded = mutableListOf<UInt>()
     val events: List<UInt> get() = recorded
 
@@ -48,6 +49,22 @@ internal class WordLog {
         seed = from
         rules = under
         recorded.clear()
+    }
+
+    fun resume(saved: WordLog) {
+        seed = saved.seed
+        rules = saved.rules
+        recorded.clear()
+        recorded.addAll(saved.recorded)
+    }
+
+    /** A copy without the last [dropLast] events. Null unless the log covers the word from its first character. */
+    fun save(dropLast: Int): WordLog? {
+        if (seed.glyphs.isNotEmpty()) return null
+        return WordLog().also {
+            it.resume(this)
+            repeat(dropLast) { _ -> it.recorded.removeLast() }
+        }
     }
 
     /** False once the log is full or [current] differs from the rules its events were typed under. */
@@ -60,4 +77,10 @@ internal class WordLog {
     companion object {
         const val MAX_EVENTS = 64
     }
+}
+
+/** A finished word in the typing history. [log] is null when the engine rewrote the word or did not see all of its keys. */
+internal class SavedWord(private val glyphs: List<UInt>, val log: WordLog?, val wordStartOk: Boolean) : AbstractList<UInt>() {
+    override val size get() = glyphs.size
+    override fun get(index: Int) = glyphs[index]
 }

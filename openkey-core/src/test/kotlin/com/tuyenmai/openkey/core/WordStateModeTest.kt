@@ -7,7 +7,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import java.util.Random
 
-/** Both modes must send the same edits and hold the same word after every key. */
+/** Both modes must send the same edits and hold the same word after every key, until the cursor moves back into a finished word. */
 class WordStateModeTest {
 
     private val setups: List<VietnameseEngineState.() -> Unit> = listOf(
@@ -110,6 +110,37 @@ class WordStateModeTest {
         }
     }
 
+    @Test
+    fun `rebuild mode treats a separator and a backspace as if neither was typed`() {
+        val vietnamese = VietnameseDictionary.shared.syllableSet.sorted().map { VietnameseDictionary.canonicalTelexKey(it).replace("đ", "dd") }
+        val words = vietnamese + VietnameseDictionary.shared.englishWords.sorted().filter { it.all { ch -> ch in 'a'..'z' } }
+        var compared = 0
+        for ((i, keys) in words.withIndex()) {
+            for (separator in " .[") {
+                // A word that its separator rewrote goes back to what was typed through the undo instead.
+                if (screen(keys + separator) != screen(keys) + separator) continue
+                val next = listOf(" ", ".", "e", "d ", "t ", "s ", "w ", "<s ")[i % 8]
+                assertEquals(screen(keys + next), screen("$keys$separator<$next")) { "'$keys$separator<$next'" }
+                compared++
+            }
+        }
+        assertTrue(compared > 30_000, "Only $compared words compared")
+    }
+
+    private fun screen(keys: String): String {
+        val engine = engine(WordStateMode.REPLAY) {}
+        val text = StringBuilder()
+        for (ch in keys) {
+            val edit = press(engine, ch)
+            when {
+                edit.code != HookCodeState.DO_NOTHING -> text.setLength(maxOf(0, text.length - edit.backspaceCount)).also { text.append(edit.decodedString) }
+                ch == '<' -> text.setLength(maxOf(0, text.length - 1))
+                else -> text.append(ch)
+            }
+        }
+        return text.toString()
+    }
+
     private inner class Pair(setup: VietnameseEngineState.() -> Unit) {
         val legacy = engine(WordStateMode.LEGACY, setup)
         val replay = engine(WordStateMode.REPLAY, setup)
@@ -124,7 +155,13 @@ class WordStateModeTest {
         fun type(keys: String) {
             for (ch in keys) {
                 typed.append(ch)
+                val finished = replay.spaceCount > 0 || replay.specialChar.isNotEmpty()
                 assertEquals(press(legacy, ch), press(replay, ch)) { "Edit after '$typed'" }
+                if (ch == '<' && finished && replay.index > 0 && replay.wordLog.seed.glyphs.isEmpty()) {
+                    assertEquals(legacy.getComposedWord(), replay.getComposedWord()) { "Reopened word after '$typed'" }
+                    reset()
+                    continue
+                }
                 assertEquals(word(legacy), word(replay)) { "Word after '$typed'" }
             }
         }

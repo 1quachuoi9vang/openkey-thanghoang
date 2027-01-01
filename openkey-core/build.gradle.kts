@@ -23,6 +23,7 @@ val replayTest by tasks.registering(Test::class) {
     group = "verification"
     testClassesDirs = sourceSets.test.get().output.classesDirs
     classpath = sourceSets.test.get().runtimeClasspath
+    mustRunAfter(tasks.test)
     systemProperty("junit.jupiter.extensions.autodetection.enabled", "true")
 }
 
