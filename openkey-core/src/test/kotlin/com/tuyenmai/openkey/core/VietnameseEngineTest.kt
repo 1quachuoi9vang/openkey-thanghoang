@@ -121,8 +121,8 @@ class VietnameseEngineTest {
         screen.typeASCII("tieng")
         val snapS = screen.typeChar('s')
         assertEquals(HookCodeState.WILL_PROCESS, snapS.code, "Typing 's' on 'tieng' must trigger WILL_PROCESS")
-        assertEquals(4, snapS.backspaceCount, "backspaceCount must be 4 on 's' in 'tiengs' (replacing 'ieng')")
-        assertEquals(4, snapS.newCharCount, "newCharCount must be 4 ('iếng')")
+        assertEquals(3, snapS.backspaceCount, "backspaceCount must be 3 on 's' in 'tiengs' (replacing 'eng')")
+        assertEquals(3, snapS.newCharCount, "newCharCount must be 3 ('ếng')")
         assertEquals("tiếng", screen.text)
 
         // "vietej" -> "việt"
@@ -351,5 +351,21 @@ class VietnameseEngineTest {
         val currentText = screen.text
         screen.typeASCII("i")
         assertEquals(currentText, screen.text, "Redundant trailing 'i' on valid syllable must be consumed without altering text")
+    }
+
+    @Test
+    fun testUayRimePlacesToneOnCircumflexVowel() {
+        val cases = listOf(
+            "khuaays " to "khuấy ", "khuaasy " to "khuấy ", "khuasay " to "khuấy ", "khuaysa " to "khuấy ",
+            "nguaayr " to "nguẩy ", "nguaary " to "nguẩy ", "quaays " to "quấy ", "muas " to "múa "
+        )
+        for (modern in listOf(0, 1)) {
+            VietnameseEngine.syncConfig(useModernOrthography = modern)
+            for ((input, expected) in cases) {
+                val screen = VirtualScreen()
+                screen.typeASCII(input)
+                assertEquals(expected, screen.text, "Typing '$input' with useModernOrthography=$modern")
+            }
+        }
     }
 }

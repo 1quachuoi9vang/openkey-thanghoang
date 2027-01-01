@@ -163,10 +163,10 @@ class VietnameseImeImprovementsTest {
     }
 
     // -------------------------------------------------------------------------
-    // Phase 1.3: KeyboardSessionController.dispose() & languageSwitchRequest
+    // Phase 1.3: KeyboardSessionController.dispose() & English streaks
     // -------------------------------------------------------------------------
     @Test
-    fun `test KeyboardSessionController dispose unregisters listener and honors languageSwitchRequest`() {
+    fun `test KeyboardSessionController dispose unregisters listener and English streak keeps session language`() {
         val storage = InMemoryKeyValueStorage()
         val store = OpenKeySettingsStore(storage).apply {
             language = 1
@@ -181,28 +181,28 @@ class VietnameseImeImprovementsTest {
         controller.onStartInput(EditorContext(packageName = "com.zalo"))
         assertEquals(1, controller.editorUiState.language)
 
-        // Typing 3 consecutive English words in VI mode triggers HookSnapshot.languageSwitchRequest = 0
+        // Consecutive English words are context only; the session language changes only on an explicit toggle
         for (ch in "this is good ") {
             if (ch == ' ') controller.onKeyAction(KeyAction.Space)
             else controller.onKeyAction(KeyAction.CommitChar(ch.toString()))
         }
         assertEquals("this is good ", committer.text.toString())
         assertEquals(
-            0,
+            1,
             controller.editorUiState.language,
-            "Session language must auto-switch to English (0) after 3 consecutive English words"
+            "An English streak must not switch the session language"
         )
         assertEquals(
             1,
             store.language,
-            "Global settingsStore.language must remain untouched (1) on session auto-switch (AC-028.1)"
+            "Global settingsStore.language must remain untouched (1) (AC-028.1)"
         )
 
         // Dispose controller -> subsequent settingsStore.language changes must not mutate disposed controller
         controller.dispose()
-        store.language = 1
+        store.language = 0
         assertEquals(
-            0,
+            1,
             controller.editorUiState.language,
             "Disposed KeyboardSessionController must not receive further settingsStore listener callbacks"
         )
@@ -453,5 +453,36 @@ class VietnameseImeImprovementsTest {
         assertEquals(0, controller.editorUiState.language)
         controller.onSystemSubtypeChanged("vi_VN")
         assertEquals(1, controller.editorUiState.language)
+    }
+
+    @Test
+    fun `test first backspace reverts conversion and second deletes through controller`() {
+        fun run(language: Int, input: String): List<String> {
+            val store = OpenKeySettingsStore(InMemoryKeyValueStorage()).apply {
+                this.language = language
+                useSmartSwitchKey = false
+            }
+            val committer = BufferCommitter()
+            val controller = KeyboardSessionController(settingsStore = store, committer = committer, autoWordingEngine = AutoWordingEngine.shared)
+            controller.onStartInput(EditorContext(packageName = "com.chrome"))
+            AutoWordingEngine.shared.syncConfig(isEnabled = true, grammarRepair = true, shorthandExpansion = true, candidateSuggestions = false, doubleSpacePeriod = false)
+            val seen = mutableListOf<String>()
+            for (ch in input) {
+                when (ch) {
+                    ' ' -> controller.onKeyAction(KeyAction.Space)
+                    '<' -> { controller.onKeyAction(KeyAction.Backspace); seen.add(committer.text.toString()) }
+                    else -> controller.onKeyAction(KeyAction.CommitChar(ch.toString()))
+                }
+            }
+            return seen + committer.text.toString()
+        }
+
+        assertEquals(listOf("teh", "te", "te"), run(0, "teh <<"))
+        assertEquals(listOf("teh", "te", "te"), run(0, "teh,<<"))
+        assertEquals(listOf("teh", "teh "), run(0, "teh < "))
+        assertEquals(listOf("the", "the"), run(0, "the <"))
+        assertEquals(listOf("tét", "té", "té"), run(1, "test <<"))
+        assertEquals(listOf("tét", "té", "té"), run(1, "test,<<"))
+        assertEquals(listOf("tô much", "tô muc", "tô muc"), run(1, "too much <<"))
     }
 }

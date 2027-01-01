@@ -125,9 +125,9 @@ class BilingualAutoSwitchTest {
     @Test
     fun testStandaloneEnglishCollisionsAndMixedSentences() {
         val collisionWords = listOf(
-            "test ", "list ", "this ", "best ", "more ", "core ", "view ", "show ", "flow ",
-            "user ", "vars ", "chars ", "docs ", "work ", "word ", "tree ", "free ", "see ",
-            "too ", "add ", "mix ", "fix ", "box "
+            "test ", "list ", "best ", "more ", "core ", "view ", "show ", "flow ",
+            "user ", "vars ", "chars ", "work ", "word ", "free ",
+            "add ", "fix "
         )
         for (w in collisionWords) {
             val screen = VirtualScreen()
@@ -152,6 +152,74 @@ class BilingualAutoSwitchTest {
             val screenVn = VirtualScreen()
             screenVn.typeASCII(vw)
             assertEquals(vw, screenVn.text, "Genuine Vietnamese word '$vw' must remain Vietnamese")
+        }
+    }
+
+    // 3b. `too`/`tô` is a context-ordered homograph (REQ-018)
+    @Test
+    fun testTooHomographKeepsVietnameseUnlessEnglishContext() {
+        val cases = listOf(
+            "too " to "tô ",
+            "Too " to "Tô ",
+            "too, " to "tô, ",
+            "cho anh too phowr " to "cho anh tô phở ",
+            "too mauf " to "tô màu ",
+            "too much " to "too much ",
+            "me too " to "me too ",
+            "it is too late " to "it is too late ",
+            "this is good too " to "this is good too ",
+            "this sinh " to "thí sinh ", "cas tree " to "cá trê ", "see " to "sê ", "docs " to "dóc ",
+            "mix " to "mĩ ", "box coong " to "bõ công ", "nums " to "núm ",
+            "this is " to "this is ", "this file " to "this file ", "like this " to "like this ",
+            "see you " to "see you ", "tree view " to "tree view ", "docs file " to "docs file ",
+            "open the box " to "open the box ", "nuwowcs vowi " to "nước vơi ", "nhaf nguowi " to "nhà ngươi "
+        )
+        for ((input, expected) in cases) {
+            val screen = VirtualScreen()
+            screen.typeASCII(input)
+            assertEquals(expected, screen.text, "Typing '$input'")
+        }
+    }
+
+    // 3c. Tone typed directly after the glide must not lock out iê/uê/oe composition
+    @Test
+    fun testEarlyToneBeforeCircumflexEComposes() {
+        val cases = listOf(
+            "tiseeng" to "tiếng", "biseet" to "biết", "nhifeeu" to "nhiều", "hijeen" to "hiện",
+            "kireem" to "kiểm", "nhujee" to "nhuệ", "Tiseeng" to "Tiếng", "TISEENG" to "TIẾNG",
+            "khore" to "khoẻ", "khose" to "khoé"
+        )
+        for ((input, expected) in cases) {
+            val screen = VirtualScreen()
+            screen.typeASCII(input)
+            assertEquals(expected, screen.text, "Live composition of '$input'")
+            screen.typeChar(' ')
+            assertEquals("$expected ", screen.text, "Word break after '$input'")
+        }
+        for (w in listOf("more ", "fire ", "sure ", "use ", "life ", "hose ", "lose ", "nose ", "user ", "wise ", "disease ")) {
+            val screen = VirtualScreen()
+            screen.typeASCII(w)
+            assertEquals(w, screen.text, "English '$w' must stay raw")
+        }
+    }
+
+    // 3d. English words whose Telex reading displaced them with no recovery path
+    @Test
+    fun testEnglishWordsWithUnlikelyVietnameseReading() {
+        val cases = listOf(
+            "wrong " to "wrong ", "won " to "won ", "away " to "away ", "defend " to "defend ",
+            "refer " to "refer ", "major " to "major ", "terms " to "terms ",
+            "turn off " to "turn off ", "iff " to "if ",
+            "air " to "ải ", "air force " to "air force ", "hair color " to "hair color ",
+            "chaos " to "cháo ", "beer " to "bể ",
+            "life " to "life ", "known " to "known ", "noise " to "noise ", "palace " to "palace ",
+            "reply " to "reply ", "zero " to "zero ", "ghost " to "ghost ", "physics " to "physics ",
+            "songs " to "sóng ", "two days " to "two days ", "teen " to "tên ", "queen " to "quên "
+        )
+        for ((input, expected) in cases) {
+            val screen = VirtualScreen()
+            screen.typeASCII(input)
+            assertEquals(expected, screen.text, "Typing '$input'")
         }
     }
 
@@ -720,13 +788,6 @@ class BilingualAutoSwitchTest {
             val testScreen = VirtualScreen()
             testScreen.typeASCII("test ")
             assertEquals("tét ", testScreen.text, "When bilingualAutoRestore=0, 'test ' must stay Vietnamese 'tét '")
-
-            val streakScreen = VirtualScreen()
-            val snaps = streakScreen.typeASCII("one two three ")
-            assertTrue(
-                snaps.all { it.languageSwitchRequest == -1 },
-                "When bilingualAutoRestore=0, typing English words must not emit auto languageSwitchRequest"
-            )
         } finally {
             VietnameseEngine.syncConfig(bilingualAutoRestore = 1)
         }
@@ -1093,19 +1154,53 @@ class BilingualAutoSwitchTest {
         }
     }
 
+    // 27b. First backspace reverts any automatic conversion; the second deletes a character
+    @Test
+    fun testFirstBackspaceRevertsConversionSecondDeletes() {
+        val cases = listOf(
+            Triple("test ", "tét", "té"),
+            Triple("test,", "tét", "té"),
+            Triple("test.", "tét", "té"),
+            Triple("test?", "tét", "té"),
+            Triple("too much ", "tô much", "tô muc"),
+            Triple("cho too much ", "cho tô much", "cho tô muc"),
+            Triple("the the ", "the the", "the th"),
+            Triple("turn off ", "turn of", "turn o")
+        )
+        for ((input, afterFirst, afterSecond) in cases) {
+            val screen = VirtualScreen()
+            screen.typeASCII(input)
+            screen.typeKey(VietnameseData.KEY_DELETE.toInt())
+            assertEquals(afterFirst, screen.text, "First backspace after '$input'")
+            screen.typeKey(VietnameseData.KEY_DELETE.toInt())
+            assertEquals(afterSecond, screen.text, "Second backspace after '$input'")
+        }
+
+        val kept = VirtualScreen()
+        kept.typeASCII("too much ")
+        kept.typeKey(VietnameseData.KEY_DELETE.toInt())
+        kept.typeASCII(" good ")
+        assertEquals("tô much good ", kept.text, "A reverted conversion must not be reapplied or corrupt later lookback")
+
+        val plain = VirtualScreen()
+        plain.typeASCII("anh, ")
+        plain.typeKey(VietnameseData.KEY_DELETE.toInt())
+        assertEquals("anh,", plain.text, "Without a conversion backspace deletes one character")
+    }
+
     // 28. Stage 2B: PAR-03 Single-Backspace Undo, Double-Space Period, and previousWords Reset
     @Test
     fun testStage2BPar03UndoDoubleSpacePeriodAndPreviousWordsReset() {
-        // 1. Single-backspace undo: "this " (priority EN word) + Backspace -> "thí"
+        // 1. Single-backspace undo: "test " (priority EN word) + Backspace -> "tét"
         val undoScreen = VirtualScreen()
-        undoScreen.typeASCII("this ")
-        assertEquals("this ", undoScreen.text)
+        undoScreen.typeASCII("test ")
+        assertEquals("test ", undoScreen.text)
         val snapUndo = undoScreen.typeKey(VietnameseData.KEY_DELETE.toInt())
         assertEquals(HookCodeState.WILL_PROCESS, snapUndo.code)
-        assertEquals("thí", undoScreen.text, "Single backspace after auto-restore 'this ' must undo to 'thí'")
-        // Pressing Space again after undo must keep "thí " (undoneRawWord lock)
+        assertEquals("tét", undoScreen.text, "Single backspace after auto-restore 'test ' must undo to 'tét'")
+        // Pressing Space again after undo must keep "tét " (undoneRawWord lock)
         undoScreen.typeChar(' ')
-        assertEquals("thí ", undoScreen.text, "Undone word must not re-restore on immediate Space")
+        assertEquals("tét ", undoScreen.text, "Undone word must not re-restore on immediate Space")
 
         // 2. "was\n" + Backspace must NOT trigger undo (trailingCount == 0)
         val enterScreen = VirtualScreen()

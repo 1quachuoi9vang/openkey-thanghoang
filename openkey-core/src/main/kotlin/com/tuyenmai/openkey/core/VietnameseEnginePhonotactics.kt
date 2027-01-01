@@ -488,7 +488,7 @@ fun VietnameseEngineState.handleModernMark() {
             ch2 == KEY_O || ch2 == KEY_U || ch2 == KEY_I || ch2 == KEY_C ||
             (ch2 == KEY_C && ch3 == KEY_H) || (ch2 == KEY_N && (ch3 == KEY_H || ch3 == KEY_G))
         vowelWillSetMark = if (vsi + 2 < index && isEndMatch) vsi + 1 else vowelStartIndex
-    } else if ((c0 == KEY_I && c1 == KEY_A) || (c0 == KEY_Y && c1 == KEY_A) || (c0 == KEY_U && c1 == KEY_A) ||
+    } else if ((c0 == KEY_I && c1 == KEY_A) || (c0 == KEY_Y && c1 == KEY_A) || (c0 == KEY_U && c1 == KEY_A && c2 != KEY_Y) ||
         (c0 == KEY_U && (typingWord[vsi].hasHornOrBreve || typingWord[vsi + 1].hasHornOrBreve) && c1 == KEY_U)
     ) {
         vowelWillSetMark = vowelStartIndex
