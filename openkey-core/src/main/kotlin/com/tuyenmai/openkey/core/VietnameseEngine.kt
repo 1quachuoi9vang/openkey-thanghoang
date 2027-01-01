@@ -68,6 +68,9 @@ class VietnameseEngineState(@Volatile internal var wordStateMode: WordStateMode 
     /** Kept in both modes, so [wordStateMode] can change inside a word. */
     internal val wordLog = WordLog()
 
+    private val keyTimings = WordStateMode.entries.associateWith { KeyTimings() }
+    fun keyTimings(mode: WordStateMode): KeyTimingSummary? = keyTimings.getValue(mode).summary()
+
     var hasDigitPrefix: Boolean = false
     var wordStartOk: Boolean = true
     var tempDisableKey: Boolean = false
@@ -691,7 +694,8 @@ class VietnameseEngineState(@Volatile internal var wordStateMode: WordStateMode 
         bilingualAutoRestore: Int? = null,
         standaloneW: Int? = null,
         quickTelex: Int? = null,
-        quickConsonant: Int? = null
+        quickConsonant: Int? = null,
+        wordStateMode: WordStateMode? = null
     ) {
         lock.withLock {
             if (language != null) vLanguage = language
@@ -708,6 +712,7 @@ class VietnameseEngineState(@Volatile internal var wordStateMode: WordStateMode 
             if (standaloneW != null) vStandaloneW = standaloneW
             if (quickTelex != null) vQuickTelex = quickTelex
             if (quickConsonant != null) vQuickConsonant = quickConsonant
+            if (wordStateMode != null) this.wordStateMode = wordStateMode
         }
     }
 
@@ -753,7 +758,9 @@ class VietnameseEngineState(@Volatile internal var wordStateMode: WordStateMode 
                 handleSpaceKey()
                 buildOutputSnapshot(keyCode)
             } else {
-                processInWordKey(keyCode)
+                val mode = wordStateMode
+                val startedAt = System.nanoTime()
+                processInWordKey(keyCode).also { keyTimings.getValue(mode).record(System.nanoTime() - startedAt) }
             }
         }
 
@@ -1300,12 +1307,13 @@ object VietnameseEngine {
         bilingualAutoRestore: Int? = null,
         standaloneW: Int? = null,
         quickTelex: Int? = null,
-        quickConsonant: Int? = null
+        quickConsonant: Int? = null,
+        wordStateMode: WordStateMode? = null
     ) {
         VietnameseEngineState.shared.syncConfig(
             language, inputType, checkSpelling, useModernOrthography,
             restoreIfWrongSpelling, fixRecommendBrowser, useSmartSwitchKey, bilingualAutoRestore,
-            standaloneW, quickTelex, quickConsonant
+            standaloneW, quickTelex, quickConsonant, wordStateMode
         )
     }
 
@@ -1346,6 +1354,8 @@ object VietnameseEngine {
     fun reconstructedRawKeys(): List<UInt> = VietnameseEngineState.shared.lock.withLock {
         VietnameseEngineState.shared.reconstructedRawKeys()
     }
+
+    fun keyTimings(mode: WordStateMode): KeyTimingSummary? = VietnameseEngineState.shared.keyTimings(mode)
 
     fun lastPreviousWord(): String? = VietnameseEngineState.shared.lock.withLock {
         VietnameseEngineState.shared.previousWords.lastOrNull()?.composedString

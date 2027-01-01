@@ -79,11 +79,13 @@ class KeyboardSessionController(
             }
             OpenKeySettingsStore.KEY_STANDALONE_W_ENABLED,
             OpenKeySettingsStore.KEY_QUICK_TELEX_ENABLED,
-            OpenKeySettingsStore.KEY_QUICK_CONSONANT_ENABLED -> {
+            OpenKeySettingsStore.KEY_QUICK_CONSONANT_ENABLED,
+            OpenKeySettingsStore.KEY_REBUILD_WORD_ENABLED -> {
                 VietnameseEngine.syncConfig(
                     standaloneW = if (settingsStore.standaloneWEnabled) 1 else 0,
                     quickTelex = if (settingsStore.quickTelexEnabled) 1 else 0,
-                    quickConsonant = if (settingsStore.quickConsonantEnabled) 1 else 0
+                    quickConsonant = if (settingsStore.quickConsonantEnabled) 1 else 0,
+                    wordStateMode = settingsStore.wordStateMode
                 )
             }
         }
@@ -95,7 +97,8 @@ class KeyboardSessionController(
         VietnameseEngine.syncConfig(
             standaloneW = if (settingsStore.standaloneWEnabled) 1 else 0,
             quickTelex = if (settingsStore.quickTelexEnabled) 1 else 0,
-            quickConsonant = if (settingsStore.quickConsonantEnabled) 1 else 0
+            quickConsonant = if (settingsStore.quickConsonantEnabled) 1 else 0,
+            wordStateMode = settingsStore.wordStateMode
         )
         settingsStore.addListener(settingsListener)
     }

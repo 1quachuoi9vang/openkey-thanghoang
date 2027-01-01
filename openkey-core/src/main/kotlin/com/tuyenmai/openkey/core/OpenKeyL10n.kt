@@ -133,13 +133,32 @@ object OpenKeyL10n {
         fun clearLogs(lang: Language): String = if (lang == Language.VI) "Xóa nhật ký" else "Clear Log"
         fun emptyLogs(lang: Language): String = if (lang == Language.VI) "Chưa có nhật ký nào được ghi." else "No diagnostic logs recorded yet."
 
+        fun rebuildTitle(lang: Language): String = if (lang == Language.VI) "Thử nghiệm: dựng lại từ theo phím đã gõ" else "Trial: rebuild each word from its keys"
+        fun rebuildSubtitle(lang: Language): String =
+            if (lang == Language.VI) "Xóa lùi vào từ đã gõ xong sẽ gõ tiếp như chưa từng kết thúc từ" else "Backspacing into a finished word continues as if it had never ended"
+
+        fun keyTiming(lang: Language, mode: WordStateMode, timing: KeyTimingSummary?): String {
+            val isVi = lang == Language.VI
+            val engine = when (mode) {
+                WordStateMode.LEGACY -> if (isVi) "Bộ gõ hiện tại" else "Current engine"
+                WordStateMode.REPLAY -> if (isVi) "Bộ gõ thử nghiệm" else "Trial engine"
+            }
+            if (timing == null) return if (isVi) "$engine: chưa có số liệu" else "$engine: no keys timed yet"
+            val median = timing.medianNanos / 1_000
+            val p99 = timing.p99Nanos / 1_000
+            return if (isVi) "$engine: 99% phím dưới $p99 µs, trung vị $median µs (${timing.keyCount} phím gần nhất)"
+            else "$engine: 99% of keys within $p99 µs, median $median µs (last ${timing.keyCount} keys)"
+        }
+
         private val vi = mapOf(
             "sectionTitle" to sectionTitle(Language.VI),
             "toggleTitle" to toggleTitle(Language.VI),
             "toggleSubtitle" to toggleSubtitle(Language.VI),
             "copyLogs" to copyLogs(Language.VI),
             "clearLogs" to clearLogs(Language.VI),
-            "emptyLogs" to emptyLogs(Language.VI)
+            "emptyLogs" to emptyLogs(Language.VI),
+            "rebuildTitle" to rebuildTitle(Language.VI),
+            "rebuildSubtitle" to rebuildSubtitle(Language.VI)
         )
 
         private val en = mapOf(
@@ -148,7 +167,9 @@ object OpenKeyL10n {
             "toggleSubtitle" to toggleSubtitle(Language.EN),
             "copyLogs" to copyLogs(Language.EN),
             "clearLogs" to clearLogs(Language.EN),
-            "emptyLogs" to emptyLogs(Language.EN)
+            "emptyLogs" to emptyLogs(Language.EN),
+            "rebuildTitle" to rebuildTitle(Language.EN),
+            "rebuildSubtitle" to rebuildSubtitle(Language.EN)
         )
 
         override fun getStrings(lang: Language): Map<String, String> = if (lang == Language.VI) vi else en

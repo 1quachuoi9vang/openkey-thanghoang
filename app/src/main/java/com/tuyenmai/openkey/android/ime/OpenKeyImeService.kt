@@ -156,7 +156,8 @@ class OpenKeyImeService : InputMethodService() {
             bilingualAutoRestore = if (settingsStore.bilingualAutoRestore) 1 else 0,
             standaloneW = if (settingsStore.standaloneWEnabled) 1 else 0,
             quickTelex = if (settingsStore.quickTelexEnabled) 1 else 0,
-            quickConsonant = if (settingsStore.quickConsonantEnabled) 1 else 0
+            quickConsonant = if (settingsStore.quickConsonantEnabled) 1 else 0,
+            wordStateMode = settingsStore.wordStateMode
         )
 
         autoWordingEngine.syncConfig(
