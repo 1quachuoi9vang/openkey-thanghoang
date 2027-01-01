@@ -454,16 +454,11 @@ class VietnameseDictionary private constructor() {
         }
     }
 
-    fun computeEnglishNextWordCandidates(previousWord: String, maxCount: Int = 3): List<String> =
-        previousWord.trim().lowercase().let { if (it.isEmpty()) emptyList() else (englishNextWordBigrams[it] ?: emptyList()).take(maxCount) }
-
     fun isValidVietnameseSyllable(word: String): Boolean {
         val lower = word.lowercase()
         if (!syllableSet.contains(lower)) return false
         return isPhonotacticallyValidVietnameseSyllable(lower)
     }
-
-    fun isEnglishPriorityWord(rawAscii: String): Boolean = englishPriorityWords.contains(rawAscii.lowercase())
 
     fun isEnglishWord(lower: String): Boolean {
         if (englishWords.contains(lower) || VietnameseDictionaryCorpus.englishKnownWords.contains(lower)) return true

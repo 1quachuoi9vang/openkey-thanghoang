@@ -15,9 +15,7 @@ class AutoWordingEngineTest {
             inputType = 0,
             checkSpelling = 1,
             useModernOrthography = 1,
-            restoreIfWrongSpelling = 1,
-            fixRecommendBrowser = 1,
-            useSmartSwitchKey = 1
+            restoreIfWrongSpelling = 1
         )
         AutoWordingEngine.shared.syncConfig(
             isEnabled = true,
@@ -29,63 +27,6 @@ class AutoWordingEngineTest {
         AutoWordingEngine.shared.customShorthands = mutableMapOf()
         AutoWordingEngine.shared.resetLearnedFrequencies()
         AutoWordingEngine.shared.clearCandidates()
-    }
-
-    class VirtualScreen(var text: String = "") {
-        init {
-            VietnameseEngine.resetSession()
-            AutoWordingEngine.shared.clearCandidates()
-        }
-
-        fun typeASCII(s: String): List<HookSnapshot> {
-            val snapshots = mutableListOf<HookSnapshot>()
-            for (ch in s) {
-                snapshots.add(typeChar(ch))
-            }
-            return snapshots
-        }
-
-        fun typeKey(keyCode: Int, caps: Int = 0, isOtherControl: Boolean = false): HookSnapshot {
-            val snap = VietnameseEngine.handleKeyEvent(keyCode, caps, isOtherControl)
-            applySnapshot(snap, keyCode, caps)
-            return snap
-        }
-
-        fun typeChar(ch: Char): HookSnapshot {
-            val mapping = VietnameseData.charToKeyCode(ch)
-            val keyCode = mapping.first
-            val caps = mapping.second
-            return typeKey(keyCode, caps, false)
-        }
-
-        private fun applySnapshot(snap: HookSnapshot, keyCode: Int, caps: Int, fallbackChar: Char? = null) {
-            if (snap.code == HookCodeState.WILL_PROCESS ||
-                snap.code == HookCodeState.RESTORE ||
-                snap.code == HookCodeState.RESTORE_AND_START_NEW_SESSION
-            ) {
-                val bs = snap.backspaceCount
-                if (bs > 0) {
-                    val toRemove = bs.coerceAtMost(text.length)
-                    text = text.dropLast(toRemove)
-                }
-                text += snap.decodedString
-            } else {
-                if (keyCode == VietnameseData.KEY_DELETE.toInt()) {
-                    if (text.isNotEmpty()) {
-                        text = text.dropLast(1)
-                    }
-                } else if (fallbackChar != null) {
-                    text += fallbackChar
-                } else {
-                    val c = VietnameseData.keyCodeToCharacter(
-                        keyCode.toUInt() or (if (caps != 0) VietnameseData.CAPS_MASK else 0u)
-                    )
-                    if (c != 0.toUShort()) {
-                        text += c.toInt().toChar()
-                    }
-                }
-            }
-        }
     }
 
     // 1. Live candidate generation (.CORRECTION, .STEM_COMPLETION, .NEXT_WORD) after every keystroke including DO_NOTHING and KEY_DELETE (REQ-004)
@@ -227,7 +168,7 @@ class AutoWordingEngineTest {
 
         // In VIETNAMESE_FIRST priority:
         // "sẽ" must rank first, and "sex" must be included in candidates
-        val vnCandidates = engine.computeCandidates(
+        val vnCandidates = engine.computeCurrentWordCandidates(
             currentSyllable = "sẽ",
             rawStem = "sex",
             previousWord = null,
@@ -239,7 +180,7 @@ class AutoWordingEngineTest {
 
         // In ENGLISH_FIRST priority:
         // "sex" must rank first, and "sẽ" must rank second
-        val engCandidates = engine.computeCandidates(
+        val engCandidates = engine.computeCurrentWordCandidates(
             currentSyllable = "sẽ",
             rawStem = "sex",
             previousWord = null,
@@ -253,32 +194,7 @@ class AutoWordingEngineTest {
     // 7. English mode live 3-chip predictions from 1st character and bigrams (REQ-024, AC-024.1)
     @Test
     fun testEnglishModeLiveThreeChipPredictionsAndCandidateSelection() {
-        class MockCommitter : TextCommitterTarget {
-            var committedText = ""
-            var deletedBefore = 0
-            override fun beginBatchEdit(): Boolean = true
-            override fun endBatchEdit(): Boolean = true
-            override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean {
-                committedText += text.toString()
-                return true
-            }
-            override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
-                deletedBefore += beforeLength
-                if (committedText.length >= beforeLength) {
-                    committedText = committedText.dropLast(beforeLength)
-                }
-                return true
-            }
-            override fun sendKeyChar(char: Char): Boolean {
-                committedText += char
-                return true
-            }
-            override fun performEditorAction(actionId: Int): Boolean = true
-            override fun moveCursorBy(deltaChars: Int): Boolean = true
-            override fun deletePreviousWord(): Boolean = true
-        }
-
-        val committer = MockCommitter()
+        val committer = MockTextCommitterTarget()
         val controller = KeyboardSessionController(committer = committer)
         val textCtx = EditorContext(
             inputType = InputContextEvaluator.TYPE_CLASS_TEXT,
@@ -337,7 +253,7 @@ class AutoWordingEngineTest {
         val androidIdx = androCands.indexOfFirst { it.text.equals("android", ignoreCase = true) }
         assertTrue(androidIdx >= 0)
         controller.onCandidateSelected(androidIdx)
-        assertEquals("android ", committer.committedText)
+        assertEquals("android ", committer.textBuffer.toString())
 
         // Selecting candidate populates next-word predictions
         val nextCands = controller.autoWordingEngine.activeCandidates
@@ -445,33 +361,13 @@ class AutoWordingEngineTest {
         assertTrue(store.getCustomShorthands().isEmpty())
 
         // (c) C10: Committing a long-press variant (e.g. 'ê' or '×') must reset VietnameseEngine session
-        val sb = StringBuilder()
-        val mockTarget = object : TextCommitterTarget {
-            override fun beginBatchEdit(): Boolean = true
-            override fun endBatchEdit(): Boolean = true
-            override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
-                val start = (sb.length - beforeLength).coerceAtLeast(0)
-                sb.delete(start, sb.length)
-                return true
-            }
-            override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean {
-                sb.append(text)
-                return true
-            }
-            override fun sendKeyChar(char: Char): Boolean {
-                sb.append(char)
-                return true
-            }
-            override fun performEditorAction(actionId: Int): Boolean = true
-            override fun moveCursorBy(deltaChars: Int): Boolean = true
-            override fun deletePreviousWord(): Boolean = true
-        }
+        val mockTarget = MockTextCommitterTarget()
         val controller = KeyboardSessionController(settingsStore = store, committer = mockTarget)
         controller.onStartInput(EditorContext(inputType = InputContextEvaluator.TYPE_CLASS_TEXT, imeOptions = 0, packageName = "com.test"))
         controller.onKeyAction(KeyAction.CommitChar("a"))
         controller.onKeyAction(KeyAction.CommitChar("ê")) // long-press variant commit
         controller.onKeyAction(KeyAction.CommitChar("s")) // should not put acute accent on 'a' before 'ê'
-        assertEquals("aês", sb.toString(), "Long-press variant commit must reset VietnameseEngine so subsequent 's' does not mutate earlier 'a'")
+        assertEquals("aês", mockTarget.textBuffer.toString(), "Long-press variant commit must reset VietnameseEngine so subsequent 's' does not mutate earlier 'a'")
 
         // (d) B12: grammarRepairEnabled = false must prevent phonotactic cluster repair when AutoWordingEngine is enabled
         engine.syncConfig(isEnabled = true, grammarRepair = false, shorthandExpansion = true, candidateSuggestions = true, doubleSpacePeriod = false)

@@ -10,35 +10,14 @@ import kotlin.random.Random
 /** Every word-end conversion, in either layout, is reverted through the one [WordEndUndo] record. */
 class WordEndUndoTest {
 
-    private class TextField : TextCommitterTarget {
-        val text = StringBuilder()
-        override fun beginBatchEdit() = true
-        override fun endBatchEdit() = true
-        override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
-            text.setLength((text.length - beforeLength).coerceAtLeast(0))
-            return true
-        }
-        override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean {
-            this.text.append(text)
-            return true
-        }
-        override fun sendKeyChar(char: Char): Boolean {
-            text.append(char)
-            return true
-        }
-        override fun performEditorAction(actionId: Int) = true
-        override fun moveCursorBy(deltaChars: Int) = true
-        override fun deletePreviousWord() = true
-    }
-
     private inner class Session(val language: Int) {
-        private val screen = TextField()
+        private val screen = MockTextCommitterTarget()
         private val settings = OpenKeySettingsStore(InMemoryKeyValueStorage()).also {
             it.language = language
             it.setCustomShorthand("brb", "be right back")
         }
         val controller = KeyboardSessionController(settingsStore = settings, committer = screen)
-        val text: String get() = screen.text.toString()
+        val text: String get() = screen.textBuffer.toString()
 
         init {
             controller.onStartInput(editor)

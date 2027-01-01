@@ -78,7 +78,7 @@ class WordEndPolicyTest {
         assertEquals(asTyped, english("teh", wordStartOk = false))
     }
 
-    private fun typeInVietnameseLayout(text: String) = BilingualAutoSwitchTest.VirtualScreen().apply { typeASCII(text) }.text
+    private fun typeInVietnameseLayout(text: String) = VirtualScreen().apply { typeASCII(text) }.text
 
     private fun assertTyping(vararg cases: Pair<String, String>) =
         cases.forEach { (typed, expected) -> assertEquals(expected, typeInVietnameseLayout(typed), "Typing '$typed'") }

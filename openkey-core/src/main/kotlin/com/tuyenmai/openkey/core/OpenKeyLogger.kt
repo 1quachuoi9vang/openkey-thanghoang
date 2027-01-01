@@ -17,11 +17,8 @@ enum class LogSubsystem(val tag: String) {
     SETTINGS("SETTINGS"),
     SESSION("SESSION"),
     ENGINE("ENGINE"),
-    AUTO_WORDING("AUTO_WORDING"),
-    SMART_SWITCH("SMART_SWITCH")
+    AUTO_WORDING("AUTO_WORDING")
 }
-
-typealias OpenKeyLogCategory = LogSubsystem
 
 /**
  * Diagnostic logger for OpenKey Android (REQ-017, ADR-017).

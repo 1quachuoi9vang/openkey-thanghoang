@@ -3,7 +3,6 @@ package com.tuyenmai.openkey.core
 object HookCodeState {
     const val DO_NOTHING = 0
     const val WILL_PROCESS = 1
-    const val BREAK_WORD = 2
     const val RESTORE = 3
     const val RESTORE_AND_START_NEW_SESSION = 4
 }
@@ -13,7 +12,6 @@ data class HookSnapshot(
     val backspaceCount: Int = 0,
     val newCharCount: Int = 0,
     val extCode: Int = 0,
-    val shouldSendControlKey: Boolean = false,
     val utf16Chars: List<UShort> = emptyList()
 ) {
     val decodedString: String
@@ -83,8 +81,6 @@ const val KEY_0: UShort = 29u
 const val KEY_LEFT_BRACKET: UShort = 33u
 const val KEY_RIGHT_BRACKET: UShort = 30u
 
-const val KEY_LEFT_SHIFT: UShort = 57u
-const val KEY_RIGHT_SHIFT: UShort = 60u
 const val KEY_DOT: UShort = 47u
 
 const val KEY_BACKQUOTE: UShort = 50u
@@ -115,7 +111,6 @@ const val AUTO_TONE_MASK: UInt = 0x4000000u
 const val PURE_CHARACTER_MASK: UInt = 0x80000000u
 
 const val END_CONSONANT_MASK: UShort = 0x4000u
-const val CONSONANT_ALLOW_MASK: UShort = 0x8000u
 
 fun isConsonant(keyCode: UShort): Boolean {
     return !(keyCode == KEY_A || keyCode == KEY_E || keyCode == KEY_U || keyCode == KEY_Y || keyCode == KEY_I || keyCode == KEY_O)
@@ -176,8 +171,6 @@ object VietnameseData {
     const val KEY_0 = com.tuyenmai.openkey.core.KEY_0
     const val KEY_LEFT_BRACKET = com.tuyenmai.openkey.core.KEY_LEFT_BRACKET
     const val KEY_RIGHT_BRACKET = com.tuyenmai.openkey.core.KEY_RIGHT_BRACKET
-    const val KEY_LEFT_SHIFT = com.tuyenmai.openkey.core.KEY_LEFT_SHIFT
-    const val KEY_RIGHT_SHIFT = com.tuyenmai.openkey.core.KEY_RIGHT_SHIFT
     const val KEY_DOT = com.tuyenmai.openkey.core.KEY_DOT
     const val KEY_BACKQUOTE = com.tuyenmai.openkey.core.KEY_BACKQUOTE
     const val KEY_MINUS = com.tuyenmai.openkey.core.KEY_MINUS
@@ -203,15 +196,9 @@ object VietnameseData {
     const val AUTO_TONE_MASK = com.tuyenmai.openkey.core.AUTO_TONE_MASK
     const val PURE_CHARACTER_MASK = com.tuyenmai.openkey.core.PURE_CHARACTER_MASK
     const val END_CONSONANT_MASK = com.tuyenmai.openkey.core.END_CONSONANT_MASK
-    const val CONSONANT_ALLOW_MASK = com.tuyenmai.openkey.core.CONSONANT_ALLOW_MASK
 
     fun isConsonant(keyCode: UShort): Boolean = com.tuyenmai.openkey.core.isConsonant(keyCode)
     fun isNumberKey(code: UShort): Boolean = com.tuyenmai.openkey.core.isNumberKey(code)
-
-    val douKey: List<UShortArray> = listOf(
-        ushortArrayOf(KEY_A, 0x00E2u), // a -> â
-        ushortArrayOf(KEY_E, 0x00EAu)  // e -> ê
-    )
 
     val _vowel: Map<UShort, List<UShortArray>> = mapOf(
         KEY_A to listOf(

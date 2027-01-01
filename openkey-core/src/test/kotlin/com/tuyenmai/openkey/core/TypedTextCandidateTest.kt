@@ -42,7 +42,7 @@ class TypedTextCandidateTest {
 
     @Test
     fun `choosing the typed letters replaces the syllable`() {
-        val screen = SmoothArchitectureTest.MockTextCommitterTarget()
+        val screen = MockTextCommitterTarget()
         val controller = KeyboardSessionController(
             settingsStore = OpenKeySettingsStore(InMemoryKeyValueStorage()).apply { language = 1 }, committer = screen
         )

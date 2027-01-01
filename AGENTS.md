@@ -8,12 +8,14 @@ OpenKey Android is a 100% offline, privacy-first Vietnamese + English Input Meth
 
 | Path | Target / Module | Description |
 | :--- | :--- | :--- |
-| `openkey-core/` | `:openkey-core` (Pure JVM Kotlin) | Zero-Android-dependency Vietnamese engine (`VietnameseEngine.kt`, `VietnameseEnginePhonotactics.kt`), bilingual auto-switch (`BilingualAutoSwitchEngine.kt`), live candidate ranking (`AutoWordingEngine.kt`), dictionary & 6-class spatial typo repair (`VietnameseDictionary.kt`), generated corpus (`VietnameseDictionaryCorpus.kt`), large-screen One UI layout geometry (`PhoneLayoutMetrics.kt`, `KeyboardLayoutDefinition.kt`), gesture controller (`KeyboardGestureController.kt`), session controller (`KeyboardSessionController.kt`), per-app language store (`SmartSwitchStore.kt`), settings (`OpenKeySettingsStore.kt`), localization (`OpenKeyL10n.kt`), and logger (`OpenKeyLogger.kt`). |
-| `app/` | `:app` (Android IME + Compose UI) | Direct-Boot-aware `OpenKeyImeService.kt`, `InputConnectionCommitter.kt`, `SystemSpellCheckerBridge.kt`, `ImeComposeLifecycleOwner.kt`, 120Hz Jetpack Compose keyboard UI (`KeyboardScreen.kt`, `CandidateStripView.kt`, `KeyButton.kt`), `SettingsActivity.kt`, the public debug-only keystore (`app/openkey-debug.keystore`), and the release signing lineage (`app/openkey-release.lineage`, certificates only). |
+| `openkey-core/` | `:openkey-core` (Pure JVM Kotlin) | Zero-Android-dependency Vietnamese engine (`VietnameseEngine.kt`, `VietnameseEnginePhonotactics.kt`), in-word key log and the legacy/replay switch (`WordLog.kt`), bilingual auto-switch (`BilingualAutoSwitchEngine.kt`), word-end decision, scores and undo (`WordEndPolicy.kt`, `WordEndScores.kt`, `WordEndUndo.kt`), live candidate ranking (`AutoWordingEngine.kt`), dictionary & 6-class spatial typo repair (`VietnameseDictionary.kt`), generated corpus (`VietnameseDictionaryCorpus.kt`), large-screen One UI layout geometry (`PhoneLayoutMetrics.kt`, `KeyboardLayoutDefinition.kt`), gesture controller (`KeyboardGestureController.kt`), session controller (`KeyboardSessionController.kt`), per-app language store (`SmartSwitchStore.kt`), settings (`OpenKeySettingsStore.kt`), localization (`OpenKeyL10n.kt`), logger (`OpenKeyLogger.kt`), and in-memory key timings (`KeyTimings.kt`). |
+| `app/` | `:app` (Android IME + Compose UI) | Direct-Boot-aware `OpenKeyImeService.kt`, `InputConnectionCommitter.kt`, `SystemSpellCheckerBridge.kt`, `ImeComposeLifecycleOwner.kt`, 120Hz Jetpack Compose keyboard UI (`KeyboardScreen.kt`, `CandidateStripView.kt`, `KeyButton.kt`), `SettingsActivity.kt`, the public keystore (`app/openkey-debug.keystore`), and, once committed, the release signing lineage (`app/openkey-release.lineage`, certificates only; §3.2). |
 | `shared-data/` | Single-Source Lexicon (`1` entry/line) | Canonical lexical data: `vietnamese_syllables.txt`, `vietnamese_priorities.tsv`, `vietnamese_compound_bigrams.tsv`, `english_words.tsv`, `english_next_word_bigrams.tsv`, and `typo_and_grammar_rules.tsv`. |
 | `scripts/sync_shared_lexicon.py` | Lexicon Code Generator | Deterministic generator (`--write`) and CI drift verifier (`--check`) that compiles `shared-data/*` into `VietnameseDictionaryCorpus.kt`. |
+| `scripts/update_engine_baseline.sh` | Typing Baseline Generator | Regenerates `openkey-core/src/test/resources/engine-baseline/*.tsv` after an intended lexicon or engine change. |
+| `scripts/release_signing.sh` | Release Signer | Signs the release APK with the rotated key in CI; `scripts/test_release_signing.sh` tests it with throwaway keys. |
 | `scripts/setup_remote_vm.sh` | Remote Linux VM Bootstrap | Configures `rtk`, `gh`, and JVM proxy SSL truststore (`JAVA_TOOL_OPTIONS`) on Antigravity Remote Linux VMs (`JDK 17`). |
-| `.github/workflows/android-ci.yml` | Cloud CI/CD & APK Publisher | Runs `sync_shared_lexicon.py --check`, executes all `84` unit tests (`:openkey-core:test` + `:app:testDebugUnitTest`), reruns the core suite with `WordStateMode.REPLAY` (`:openkey-core:replayTest`), builds the debug and unsigned release APKs, and tests `scripts/release_signing.sh` with throwaway keys. On the default branch, a separate job in the `release` environment signs the release APK and uploads `OpenKey-Android.apk` to a private draft release `v1.0.<versionCode>`, pinned to the built commit, on every push to `main`/`master`. Publishing the draft creates the tag; `v*` tag pushes do not trigger a build. |
+| `.github/workflows/android-ci.yml` | Cloud CI/CD & APK Publisher | Runs `sync_shared_lexicon.py --check`, executes the unit tests (`:openkey-core:test` + `:app:testDebugUnitTest`), reruns the core suite with `WordStateMode.REPLAY` (`:openkey-core:replayTest`), builds the debug and unsigned release APKs, and tests `scripts/release_signing.sh` with throwaway keys. On the default branch, a separate job in the `release` environment signs the release APK and uploads `OpenKey-Android.apk` to a private draft release `v1.0.<versionCode>`, pinned to the built commit, on every push to `main`/`master`. Publishing the draft creates the tag; `v*` tag pushes do not trigger a build. |
 
 ---
 
@@ -27,14 +29,14 @@ OpenKey Android is a 100% offline, privacy-first Vietnamese + English Input Meth
      ```
    - In `english_words.tsv`, a real word that is only one slip from a commoner one (`wrap`/`warp`) goes under `known`: it is kept when typed but never offered as a correction, so it cannot add wrong fixes to `WordEndCorpusTest`.
    - `EngineBaselineTest` pins the typing result of every lexicon entry. After an intended lexicon or engine change, run `scripts/update_engine_baseline.sh` and review the diff under `openkey-core/src/test/resources/engine-baseline/`.
-2. **Fast Pure-JVM Core Unit Tests (`< 2s`, `70` tests — requires ONLY JDK 17+, zero Android SDK or emulator needed)**:
+2. **Fast Pure-JVM Core Unit Tests (JDK 17; no Android SDK or emulator, but Gradle still downloads the Android plugin from Google Maven)**:
    ```bash
    # On Antigravity Remote Linux VM, source the helper first:
    source scripts/setup_remote_vm.sh
 
    ./gradlew :openkey-core:test --no-daemon
    ```
-3. **Full Android Unit Test Suite + Debug APK Assembly (`84` tests — requires JDK 17+ + Android SDK `platforms;android-35`)**:
+3. **Full Android Unit Test Suite + Debug APK Assembly (requires JDK 17 + Android SDK `platforms;android-35`)**:
    ```bash
    ./gradlew :openkey-core:test :openkey-core:replayTest :app:testDebugUnitTest :app:assembleDebug --no-daemon
    ```
@@ -51,15 +53,15 @@ OpenKey Android is a 100% offline, privacy-first Vietnamese + English Input Meth
    - `app/src/main/AndroidManifest.xml` must **never** declare `android.permission.INTERNET` or `android.permission.ACCESS_NETWORK_STATE`.
    - `OpenKeyImeService` must remain `android:directBootAware="true"` using device-protected storage (`createDeviceProtectedStorageContext()`).
 2. **Persistent APK Signing & Monotonic Version Code (`REQ-022`, `ADR-023`)**:
-   - `app/openkey-debug.keystore` is public. It signs debug builds only (`applicationIdSuffix = ".debug"`); Until `app/openkey-release.lineage` is committed, release builds are signed with it too. After that, `:app:assembleRelease` output stays unsigned in Gradle.
+   - `app/openkey-debug.keystore` is public. It signs only debug builds (`applicationIdSuffix = ".debug"`) once `app/openkey-release.lineage` is committed; until then, release builds are signed with it too. After that, `:app:assembleRelease` output stays unsigned in Gradle.
    - **Release signing**: once the lineage is committed, CI signs with the private release key through `scripts/release_signing.sh`, using the `release` environment secrets `RELEASE_KEYSTORE_BASE64`, `RELEASE_KEYSTORE_PASSWORD` and `RELEASE_KEY_ALIAS`. `app/openkey-release.lineage` links the old public certificate to the release certificate, so existing installs update in place. Keep `--rotation-min-sdk-version 28`: without it, Android 10–12L keeps accepting the public key. Never commit the release keystore, and never grant the old certificate the rollback capability.
    - Compute `versionCode` monotonically from `git rev-list --count HEAD` (with `fetch-depth: 0` in CI) so updates install over existing copies.
 3. **Zero-Underline Atomic Direct Replacement (`REQ-005`, `ADR-005`)**:
    - Never use `InputConnection.setComposingText` by default. Commit keystroke mutations atomically via `beginBatchEdit()` -> `deleteSurroundingText(backspaceCount, 0)` -> `commitText(committedText, 1)` -> `endBatchEdit()` (`BatchReplacementCoordinator.kt` / `InputConnectionCommitter.kt`).
 4. **120Hz Hot-Path Latency, Commit-First Execution & Concurrency Safety (`REQ-011`–`REQ-015`, `REQ-028`, `ADR-011`–`ADR-014`, `ADR-029`)**:
-   - On key press, `KeyboardSessionController.onKeyPress` must return `CommitDelta` immediately so `InputConnectionCommitter.applyDelta` runs **before** asynchronous `AutoWordingEngine.computeCandidates` evaluation.
+   - On key press, `KeyboardSessionController.onKeyAction` must commit through `BatchReplacementCoordinator` **before** `AutoWordingEngine.computeCurrentWordCandidates` runs in the background.
    - `AutoWordingEngine` must read configuration flags lock-free via `@Volatile private var config = AutoWordingConfig()` and capture `languagePriority` + `VietnameseEngineState.shared.lastPreviousWord()` synchronously on the caller thread under `VietnameseEngineState.lock` before dispatching background candidate work.
-   - Spacebar trackpad cursor scrubbing must use `BatchReplacementCoordinator.moveCursorByOffset(delta)` (`setSelection`) with **zero** synchronous `getExtractedText` IPC calls during drag events.
+   - Spacebar trackpad cursor scrubbing must use `BatchReplacementCoordinator.onCursorMovedByTrackpad(deltaChars)` (`setSelection`) with **zero** synchronous `getExtractedText` IPC calls during drag events.
    - **Screen/Engine Parity**: in-word keys must go through `VietnameseEngineState.processInWordKey`, which emits the diff of the composition before and after the key. Never emit hand-computed redraw ranges. `ScreenEngineParityTest` fuzzes this across Telex, VNI, quick typing and old orthography.
    - Any cursor move, including the spacebar trackpad, must end the composing session.
 5. **Per-App SmartSwitch Isolation (`REQ-028`, `AC-028.1`)**:
@@ -107,7 +109,7 @@ OpenKey Android is a 100% offline, privacy-first Vietnamese + English Input Meth
   - Never modify code or state until the root cause is proven with concrete evidence. Keep communication direct, concise, and factual.
 
 ### 4.3 3-Way Bug Decision & Peer Review Protocol (`RULE[spec-driven]`, `RULE[ai-review-governance]`)
-- **Case 1 (Implementation Bug)**: Add a failing reproducer test, fix via TDD Red → Green, and verify all 84 unit tests pass.
+- **Case 1 (Implementation Bug)**: Add a failing reproducer test, fix via TDD Red → Green, and verify the full unit test suite passes.
 - **Case 2 (Design / Architecture Flaw)** or **Case 3 (Requirement Gap)**: Update the design/specification and obtain human `"Proceed"` before coding.
 - **Zero Blocker Suppression**: Any P0 or P1 finding during `/code-review` blocks completion until resolved and verified by tests.
 

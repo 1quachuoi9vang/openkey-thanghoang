@@ -26,8 +26,6 @@ class VietnameseEngineState(@Volatile internal var wordStateMode: WordStateMode 
     var vCheckSpelling: Int = 1
     var vUseModernOrthography: Int = 1
     var vRestoreIfWrongSpelling: Int = 1
-    var vFixRecommendBrowser: Int = 1
-    var vUseSmartSwitchKey: Int = 1
     var vBilingualAutoRestore: Int = 1
     var vStandaloneW: Int = 1
     var vQuickTelex: Int = 0
@@ -80,7 +78,6 @@ class VietnameseEngineState(@Volatile internal var wordStateMode: WordStateMode 
     var vowelStartIndex: Int = 0
     var vowelEndIndex: Int = 0
     var vowelWillSetMark: Int = 0
-    var isRestoredW: Boolean = false
     var keyForAEO: UShort = 0u
     var isCheckedGrammar: Boolean = false
     var isCaps: Boolean = false
@@ -88,7 +85,6 @@ class VietnameseEngineState(@Volatile internal var wordStateMode: WordStateMode 
     var isCharKeyCode: Boolean = false
     val specialChar = mutableListOf<UInt>()
     var useSpellCheckingBefore: Int = 1
-    var willTempOffEngine: Boolean = false
 
     var spellingOK: Boolean = false
     var spellingFlag: Boolean = false
@@ -103,7 +99,6 @@ class VietnameseEngineState(@Volatile internal var wordStateMode: WordStateMode 
     var sentenceEndedWithPunctuation: Boolean = false
 
     fun effectiveLanguagePriority(): LanguagePriority = BilingualAutoSwitchEngine.effectiveLanguagePriority(this)
-    fun reconstructedRawKeys(): List<UInt> = rawKeyStates.slice(0 until rawStateIndex)
 
     class HookOutput {
         var code: Int = 0
@@ -124,7 +119,6 @@ class VietnameseEngineState(@Volatile internal var wordStateMode: WordStateMode 
     fun isKeyF(key: UShort) = processingChar[vInputType][1] == key
     fun isKeyR(key: UShort) = processingChar[vInputType][2] == key
     fun isKeyX(key: UShort) = processingChar[vInputType][3] == key
-    fun isKeyJ(key: UShort) = processingChar[vInputType][4] == key
 
     fun isMarkKey(keyCode: UShort): Boolean =
         if (vInputType != 1) (keyCode == KEY_S || keyCode == KEY_F || keyCode == KEY_R || keyCode == KEY_J || keyCode == KEY_X)
@@ -147,7 +141,7 @@ class VietnameseEngineState(@Volatile internal var wordStateMode: WordStateMode 
 
     fun GET(data: UInt): UInt = getCharacterCode(data)
 
-    fun isWordBreak(isMouse: Boolean, data: UShort) = isMouse || breakCode.contains(data)
+    fun isWordBreak(data: UShort) = breakCode.contains(data)
 
     fun setKeyData(idx: Int, keyCode: UShort, caps: Boolean) {
         typingWord[idx] = keyCode.toUInt() or (if (caps) CAPS_MASK else 0u)
@@ -250,7 +244,6 @@ class VietnameseEngineState(@Volatile internal var wordStateMode: WordStateMode 
             vowelStartIndex = 0
             vowelEndIndex = 0
             vowelWillSetMark = 0
-            isRestoredW = false
             keyForAEO = 0u
             isCheckedGrammar = false
             isCaps = false
@@ -258,7 +251,6 @@ class VietnameseEngineState(@Volatile internal var wordStateMode: WordStateMode 
             isCharKeyCode = false
             specialChar.clear()
             useSpellCheckingBefore = vCheckSpelling
-            willTempOffEngine = false
             hasDigitPrefix = false
             wordStartOk = true
 
@@ -280,32 +272,13 @@ class VietnameseEngineState(@Volatile internal var wordStateMode: WordStateMode 
     }
 
     fun getWordContextUnlocked(forKeyCode: UShort? = null): OKWordContext {
-        val wordChars = StringBuilder()
-        for (i in 0 until index) {
-            val code = GET(typingWord[i])
-            val utf16Val: UShort = if ((code and CHAR_CODE_MASK) != 0u || (code and PURE_CHARACTER_MASK) != 0u) {
-                (code and 0xFFFFu).toUShort()
-            } else {
-                VietnameseData.keyCodeToCharacter(code)
-            }
-            if (utf16Val != 0.toUShort()) {
-                wordChars.append(utf16Val.toInt().toChar())
-            }
-        }
-        val rawChars = StringBuilder()
-        for (i in 0 until stateIndex) {
-            val rawVal = VietnameseData.keyCodeToCharacter(keyStates[i])
-            if (rawVal != 0.toUShort()) {
-                rawChars.append(rawVal.toInt().toChar())
-            }
-        }
         val isBreak = forKeyCode?.let {
-            isWordBreak(false, it) || it == KEY_SPACE || it == KEY_RETURN || it == KEY_ENTER
+            isWordBreak(it) || it == KEY_SPACE || it == KEY_RETURN || it == KEY_ENTER
         } ?: false
 
         return OKWordContext(
-            composedWord = wordChars.toString(),
-            rawKeystrokes = rawChars.toString(),
+            composedWord = getComposedWordInternal(),
+            rawKeystrokes = keyText(keyStates, stateIndex),
             charCount = index,
             spaceCount = spaceCount,
             isWrongSpelling = tempDisableKey,
@@ -329,13 +302,12 @@ class VietnameseEngineState(@Volatile internal var wordStateMode: WordStateMode 
     fun resetSession(): Boolean = lock.withLock {
         val wasDirty = index > 0 || stateIndex > 0 || rawStateIndex > 0 ||
                 specialChar.isNotEmpty() || typingStates.isNotEmpty() || spaceCount > 0 ||
-                hasDigitPrefix || !wordStartOk || willTempOffEngine
+                hasDigitPrefix || !wordStartOk
         clearBuffersInternal()
         specialChar.clear()
         typingStates.clear()
         typingStatesData.clear()
         spaceCount = 0
-        willTempOffEngine = false
         hasDigitPrefix = false
         wordStartOk = true
 
@@ -368,6 +340,8 @@ class VietnameseEngineState(@Volatile internal var wordStateMode: WordStateMode 
         }
         return sb.toString()
     }
+
+    private fun keyText(keys: UIntArray, count: Int): String = BilingualAutoSwitchEngine.keysToString(keys.asList().subList(0, count))
 
     fun getComposedWord(): String = lock.withLock {
         getComposedWordInternal()
@@ -547,12 +521,7 @@ class VietnameseEngineState(@Volatile internal var wordStateMode: WordStateMode 
     private fun formsVietnameseOnlyOeRime(): Boolean {
         if (CHR(vowelEndIndex) != KEY_O) return false
         val dict = VietnameseDictionary.shared
-        val raw = StringBuilder()
-        for (i in 0 until rawStateIndex) {
-            val c = VietnameseData.keyCodeToCharacter(rawKeyStates[i])
-            if (c != 0.toUShort()) raw.append(c.toInt().toChar())
-        }
-        return dict.isValidVietnameseSyllable(getComposedWordInternal() + "e") && !dict.isEnglishWord(raw.toString().lowercase())
+        return dict.isValidVietnameseSyllable(getComposedWordInternal() + "e") && !dict.isEnglishWord(keyText(rawKeyStates, rawStateIndex).lowercase())
     }
 
     /** Second `e` after a post-tone escape (`tis|e|e`) proves `iê`/`uê`: reinstate the toned stem dropped by the escape. */
@@ -594,13 +563,7 @@ class VietnameseEngineState(@Volatile internal var wordStateMode: WordStateMode 
                     val c1 = (rawKeyStates[rawBeforeLen - 1] and CHAR_MASK).toUShort()
                     val c2 = (rawKeyStates[rawBeforeLen - 2] and CHAR_MASK).toUShort()
                     if (c1 == c2 && keyCode != c1 && (c1 == KEY_R || c1 == KEY_F || c1 == KEY_S || c1 == KEY_J || c1 == KEY_X)) {
-                        val sb = StringBuilder()
-                        for (i in 0 until rawBeforeLen) {
-                            val c = VietnameseData.keyCodeToCharacter(rawKeyStates[i])
-                            if (c != 0.toUShort()) sb.append(c.toInt().toChar())
-                        }
-                        val stemLower = sb.toString().lowercase()
-                        if (doubleConsonantEnglishStems.contains(stemLower)) {
+                        if (doubleConsonantEnglishStems.contains(keyText(rawKeyStates, rawBeforeLen).lowercase())) {
                             restoreWordFromRawKeys(oldScreenLength = index)
                             return true
                         }
@@ -689,8 +652,6 @@ class VietnameseEngineState(@Volatile internal var wordStateMode: WordStateMode 
         checkSpelling: Int? = null,
         useModernOrthography: Int? = null,
         restoreIfWrongSpelling: Int? = null,
-        fixRecommendBrowser: Int? = null,
-        useSmartSwitchKey: Int? = null,
         bilingualAutoRestore: Int? = null,
         standaloneW: Int? = null,
         quickTelex: Int? = null,
@@ -706,8 +667,6 @@ class VietnameseEngineState(@Volatile internal var wordStateMode: WordStateMode 
             }
             if (useModernOrthography != null) vUseModernOrthography = useModernOrthography
             if (restoreIfWrongSpelling != null) vRestoreIfWrongSpelling = restoreIfWrongSpelling
-            if (fixRecommendBrowser != null) vFixRecommendBrowser = fixRecommendBrowser
-            if (useSmartSwitchKey != null) vUseSmartSwitchKey = useSmartSwitchKey
             if (bilingualAutoRestore != null) vBilingualAutoRestore = bilingualAutoRestore
             if (standaloneW != null) vStandaloneW = standaloneW
             if (quickTelex != null) vQuickTelex = quickTelex
@@ -748,7 +707,7 @@ class VietnameseEngineState(@Volatile internal var wordStateMode: WordStateMode 
 
             val isWordBreakCondition = (VietnameseData.isNumberKey(keyCode) && capsStatus == 1) ||
                     isOtherControlKey ||
-                    isWordBreak(false, keyCode) ||
+                    isWordBreak(keyCode) ||
                     (index == 0 && VietnameseData.isNumberKey(keyCode))
 
             if (isWordBreakCondition) {
@@ -805,14 +764,13 @@ class VietnameseEngineState(@Volatile internal var wordStateMode: WordStateMode 
             hasDigitPrefix = true
             restartWordLog()
             vCheckSpelling = useSpellCheckingBefore
-            willTempOffEngine = false
             return
         }
 
         val isCompoundSeparator = (keyCode == KEY_DOT || (keyCode == KEY_MINUS && capsStatus == 1) || keyCode == KEY_SLASH || (keyCode == KEY_2 && capsStatus == 1) || (keyCode == KEY_SEMICOLON && capsStatus == 1))
         val isShiftedDigitBreak = VietnameseData.isNumberKey(keyCode) && capsStatus == 1
 
-        if (vRestoreIfWrongSpelling != 0 && (isWordBreak(false, keyCode) || isShiftedDigitBreak)) {
+        if (vRestoreIfWrongSpelling != 0 && (isWordBreak(keyCode) || isShiftedDigitBreak)) {
             if (!tempDisableKey && vCheckSpelling != 0) {
                 checkSpelling(forceCheckVowel = true)
             }
@@ -853,7 +811,6 @@ class VietnameseEngineState(@Volatile internal var wordStateMode: WordStateMode 
         if (hookOutput.code == HookCodeState.DO_NOTHING) {
             startNewSessionInternal()
             vCheckSpelling = useSpellCheckingBefore
-            willTempOffEngine = false
         }
     }
 
@@ -902,7 +859,6 @@ class VietnameseEngineState(@Volatile internal var wordStateMode: WordStateMode 
         wordStartOk = true
         hasDigitPrefix = false
         vCheckSpelling = useSpellCheckingBefore
-        willTempOffEngine = false
     }
 
     fun handleDeleteKey() {
@@ -988,12 +944,6 @@ class VietnameseEngineState(@Volatile internal var wordStateMode: WordStateMode 
     fun handleCharacterKey(keyCode: UShort) {
         wordEndUndo.disarm()
         lastSpaceUptime = 0.0
-        if (willTempOffEngine) {
-            hookOutput.code = HookCodeState.DO_NOTHING
-            hookOutput.extCode = 3
-            return
-        }
-
         if (spaceCount > 0) {
             hookOutput.backspaceCount = 0
             hookOutput.newCharCount = 0
@@ -1213,8 +1163,8 @@ class VietnameseEngineState(@Volatile internal var wordStateMode: WordStateMode 
         val before = composingTextOnScreen()
         val isDelete = keyCode == KEY_DELETE
         if (isDelete) handleDeleteKey() else handleCharacterKey(keyCode)
-        // Deleting outside or to the start of a word re-enters earlier text; brackets and a suspended engine pass through.
-        if ((isDelete && before.length <= 1) || isBracketKey(keyCode) || willTempOffEngine) return buildOutputSnapshot(keyCode)
+        // Deleting outside or to the start of a word re-enters earlier text; brackets pass through.
+        if ((isDelete && before.length <= 1) || isBracketKey(keyCode)) return buildOutputSnapshot(keyCode)
 
         val after = composingTextOnScreen()
         val typed = VietnameseData.keyCodeToCharacter(keyCode.toUInt() or (if (isCaps) CAPS_MASK else 0u))
@@ -1255,7 +1205,6 @@ class VietnameseEngineState(@Volatile internal var wordStateMode: WordStateMode 
                 backspaceCount = 0,
                 newCharCount = 0,
                 extCode = hookOutput.extCode,
-                shouldSendControlKey = false,
                 utf16Chars = emptyList()
             )
         }
@@ -1267,13 +1216,10 @@ class VietnameseEngineState(@Volatile internal var wordStateMode: WordStateMode 
             }
         }
 
-        var shouldSendControl = false
         if (hookOutput.code == HookCodeState.RESTORE || hookOutput.code == HookCodeState.RESTORE_AND_START_NEW_SESSION) {
             val charVal = VietnameseData.keyCodeToCharacter(forKeyCode.toUInt() or (if (isCaps) CAPS_MASK else 0u))
             if (charVal != 0.toUShort()) {
                 chars.add(charVal)
-            } else {
-                shouldSendControl = true
             }
             if (hookOutput.code == HookCodeState.RESTORE_AND_START_NEW_SESSION) {
                 startNewSessionInternal()
@@ -1285,7 +1231,6 @@ class VietnameseEngineState(@Volatile internal var wordStateMode: WordStateMode 
             backspaceCount = hookOutput.backspaceCount,
             newCharCount = chars.size,
             extCode = hookOutput.extCode,
-            shouldSendControlKey = shouldSendControl,
             utf16Chars = chars
         )
     }
@@ -1302,8 +1247,6 @@ object VietnameseEngine {
         checkSpelling: Int? = null,
         useModernOrthography: Int? = null,
         restoreIfWrongSpelling: Int? = null,
-        fixRecommendBrowser: Int? = null,
-        useSmartSwitchKey: Int? = null,
         bilingualAutoRestore: Int? = null,
         standaloneW: Int? = null,
         quickTelex: Int? = null,
@@ -1312,7 +1255,7 @@ object VietnameseEngine {
     ) {
         VietnameseEngineState.shared.syncConfig(
             language, inputType, checkSpelling, useModernOrthography,
-            restoreIfWrongSpelling, fixRecommendBrowser, useSmartSwitchKey, bilingualAutoRestore,
+            restoreIfWrongSpelling, bilingualAutoRestore,
             standaloneW, quickTelex, quickConsonant, wordStateMode
         )
     }
@@ -1349,10 +1292,6 @@ object VietnameseEngine {
 
     fun effectiveLanguagePriority(): LanguagePriority = VietnameseEngineState.shared.lock.withLock {
         VietnameseEngineState.shared.effectiveLanguagePriority()
-    }
-
-    fun reconstructedRawKeys(): List<UInt> = VietnameseEngineState.shared.lock.withLock {
-        VietnameseEngineState.shared.reconstructedRawKeys()
     }
 
     fun keyTimings(mode: WordStateMode): KeyTimingSummary? = VietnameseEngineState.shared.keyTimings(mode)

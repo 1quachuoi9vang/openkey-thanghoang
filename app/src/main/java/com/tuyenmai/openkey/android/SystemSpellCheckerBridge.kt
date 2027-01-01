@@ -96,10 +96,6 @@ class SystemSpellCheckerBridge(
         }
     }
 
-    fun cacheSuggestions(word: String, suggestions: List<String>) {
-        cache[word.lowercase()] = suggestions
-    }
-
     fun close() {
         runCatching {
             session?.close()

@@ -9,32 +9,14 @@ import kotlin.random.Random
 /** The editor must always show exactly what the engine believes it has composed. */
 class ScreenEngineParityTest {
 
-    private class Editor : TextCommitterTarget {
-        val text = StringBuilder()
-        var cursor = 0
+    private class Editor : MockTextCommitterTarget() {
         lateinit var coordinator: BatchReplacementCoordinator
-        override fun beginBatchEdit() = true
-        override fun endBatchEdit() = true
-        override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
-            val n = minOf(beforeLength, cursor)
-            text.delete(cursor - n, cursor)
-            cursor -= n
-            return true
-        }
-        override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean {
-            this.text.insert(cursor, text)
-            cursor += text.length
-            return true
-        }
-        override fun sendKeyChar(char: Char) = commitText(char.toString(), 1)
-        override fun performEditorAction(actionId: Int) = true
         override fun moveCursorBy(deltaChars: Int): Boolean {
-            cursor = coordinator.onCursorMovedByTrackpad(deltaChars).coerceIn(0, text.length)
+            cursorPosition = coordinator.onCursorMovedByTrackpad(deltaChars).coerceIn(0, textBuffer.length)
             return true
         }
-        override fun deletePreviousWord() = true
-        val head get() = text.substring(0, cursor)
-        val tail get() = text.substring(cursor)
+        val head get() = textBuffer.substring(0, cursorPosition)
+        val tail get() = textBuffer.substring(cursorPosition)
     }
 
     /** `<` is backspace, `^` is a one-character trackpad drag to the left. */
@@ -47,7 +29,7 @@ class ScreenEngineParityTest {
             VietnameseEngine.initEngine()
             VietnameseEngine.syncConfig(
                 language = 1, inputType = inputType, checkSpelling = 1, useModernOrthography = modern, restoreIfWrongSpelling = 1,
-                useSmartSwitchKey = 1, bilingualAutoRestore = 1, standaloneW = 1, quickTelex = quick, quickConsonant = quick
+                bilingualAutoRestore = 1, standaloneW = 1, quickTelex = quick, quickConsonant = quick
             )
             AutoWordingEngine.shared.asyncCandidateExecutionEnabled = false
             controller = KeyboardSessionController(
@@ -63,19 +45,19 @@ class ScreenEngineParityTest {
         }
 
         fun press(ch: Char) {
-            val old = editor.cursor
+            val old = editor.cursorPosition
             when (ch) {
                 ' ' -> controller.onKeyAction(KeyAction.Space)
                 '<' -> controller.onKeyAction(KeyAction.Backspace)
                 '^' -> controller.onMoveCursor(-1)
                 else -> controller.onKeyAction(KeyAction.CommitChar(ch.toString()))
             }
-            if (editor.cursor != old) controller.onUpdateSelection(old, old, editor.cursor, editor.cursor)
+            if (editor.cursorPosition != old) controller.onUpdateSelection(old, old, editor.cursorPosition, editor.cursorPosition)
         }
 
         fun type(keys: String): String {
             keys.forEach(::press)
-            return editor.text.toString()
+            return editor.textBuffer.toString()
         }
     }
 
@@ -116,7 +98,7 @@ class ScreenEngineParityTest {
         for (keys in listOf("huowngso", "nguowio", "caaus<xuw", "chiacaw")) {
             val kb = Keyboard()
             kb.type(keys)
-            assertEquals(VietnameseEngine.getComposedWord(), kb.editor.text.toString(), "Screen after '$keys'")
+            assertEquals(VietnameseEngine.getComposedWord(), kb.editor.textBuffer.toString(), "Screen after '$keys'")
         }
     }
 

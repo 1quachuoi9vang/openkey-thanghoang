@@ -55,12 +55,7 @@ class WordLogTest {
         val rebuilt = engine(setup)
         var compared = 0
         keys.forEachIndexed { i, ch ->
-            val (code, caps) = when (ch) {
-                '<' -> VietnameseData.KEY_DELETE to 0
-                ' ' -> VietnameseData.KEY_SPACE to 0
-                else -> VietnameseData.charToKeyCode(ch).let { it.first.toUShort() to it.second }
-            }
-            live.handleKeyEvent(code, caps)
+            live.press(ch)
             if (live.spaceCount == 0 && live.specialChar.isEmpty()) {
                 rebuilt.rebuildWord(live.wordLog)
                 assertEquals(word(live), word(rebuilt), "After '${keys.take(i + 1)}'")

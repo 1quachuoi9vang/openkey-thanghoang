@@ -54,7 +54,7 @@ class WordStateModeTest {
     fun `log stays bounded and a long word still takes tones`() {
         for (mode in WordStateMode.entries) {
             val engine = engine(mode) {}
-            for (ch in "an<".repeat(200) + "s") press(engine, ch)
+            for (ch in "an<".repeat(200) + "s") engine.press(ch)
             assertTrue(engine.wordLog.events.size <= WordLog.MAX_EVENTS, "$mode")
         }
         val pair = Pair {}
@@ -131,7 +131,7 @@ class WordStateModeTest {
         val engine = engine(WordStateMode.REPLAY) {}
         val text = StringBuilder()
         for (ch in keys) {
-            val edit = press(engine, ch)
+            val edit = engine.press(ch)
             when {
                 edit.code != HookCodeState.DO_NOTHING -> text.setLength(maxOf(0, text.length - edit.backspaceCount)).also { text.append(edit.decodedString) }
                 ch == '<' -> text.setLength(maxOf(0, text.length - 1))
@@ -156,7 +156,7 @@ class WordStateModeTest {
             for (ch in keys) {
                 typed.append(ch)
                 val finished = replay.spaceCount > 0 || replay.specialChar.isNotEmpty()
-                assertEquals(press(legacy, ch), press(replay, ch)) { "Edit after '$typed'" }
+                assertEquals(legacy.press(ch), replay.press(ch)) { "Edit after '$typed'" }
                 if (ch == '<' && finished && replay.index > 0 && replay.wordLog.seed.glyphs.isEmpty()) {
                     assertEquals(legacy.getComposedWord(), replay.getComposedWord()) { "Reopened word after '$typed'" }
                     reset()
@@ -171,16 +171,6 @@ class WordStateModeTest {
         initEngine()
         currentTimeMsProvider = { 0L }
         setup()
-    }
-
-    /** `<` is backspace. */
-    private fun press(engine: VietnameseEngineState, ch: Char): HookSnapshot {
-        val (code, caps) = when (ch) {
-            '<' -> VietnameseData.KEY_DELETE to 0
-            ' ' -> VietnameseData.KEY_SPACE to 0
-            else -> VietnameseData.charToKeyCode(ch).let { it.first.toUShort() to it.second }
-        }
-        return engine.handleKeyEvent(code, caps)
     }
 
     private fun word(state: VietnameseEngineState) = listOf(

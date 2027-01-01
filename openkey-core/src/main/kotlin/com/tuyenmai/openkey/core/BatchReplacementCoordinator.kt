@@ -5,7 +5,6 @@ interface TextCommitterTarget {
     fun endBatchEdit(): Boolean
     fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean
     fun commitText(text: CharSequence, newCursorPosition: Int): Boolean
-    fun sendKeyChar(char: Char): Boolean
     fun performEditorAction(actionId: Int): Boolean
     fun moveCursorBy(deltaChars: Int): Boolean
     fun deletePreviousWord(): Boolean
@@ -145,17 +144,6 @@ class BatchReplacementCoordinator {
             target.endBatchEdit()
         }
         return success
-    }
-
-    fun applySnapshot(target: TextCommitterTarget, snapshot: HookSnapshot): Boolean {
-        return when (snapshot.code) {
-            HookCodeState.WILL_PROCESS,
-            HookCodeState.RESTORE,
-            HookCodeState.RESTORE_AND_START_NEW_SESSION -> {
-                commitBatch(target, snapshot.backspaceCount, snapshot.decodedString)
-            }
-            else -> false
-        }
     }
 
     /**
