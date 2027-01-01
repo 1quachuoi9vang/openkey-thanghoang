@@ -17,3 +17,13 @@ dependencies {
 tasks.withType<Test> {
     useJUnitPlatform()
 }
+
+val replayTest by tasks.registering(Test::class) {
+    description = "Runs the whole suite with each word rebuilt from its key log."
+    group = "verification"
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    systemProperty("junit.jupiter.extensions.autodetection.enabled", "true")
+}
+
+tasks.check { dependsOn(replayTest) }

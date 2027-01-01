@@ -3,7 +3,7 @@ package com.tuyenmai.openkey.core
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
-class VietnameseEngineState {
+class VietnameseEngineState(@Volatile internal var wordStateMode: WordStateMode = WordStateMode.default) {
     companion object {
         val shared = VietnameseEngineState()
 
@@ -65,7 +65,7 @@ class VietnameseEngineState {
     val droppedKeys = mutableListOf<Pair<UInt, Int>>()
     private var postToneEscapedWord: List<UInt>? = null
 
-    /** Written beside the buffers above and read only by [rebuildWord]; see WordLogTest. */
+    /** Kept in both modes, so [wordStateMode] can change inside a word. */
     internal val wordLog = WordLog()
 
     var hasDigitPrefix: Boolean = false
@@ -151,6 +151,11 @@ class VietnameseEngineState {
     }
 
     fun clearBuffersInternal() {
+        clearWordBuffers()
+        restartWordLog()
+    }
+
+    private fun clearWordBuffers() {
         index = 0
         stateIndex = 0
         rawStateIndex = 0
@@ -167,32 +172,57 @@ class VietnameseEngineState {
         for (i in rawKeyStates.indices) {
             rawKeyStates[i] = KEY_EMPTY.toUInt()
         }
-        restartWordLog()
     }
 
     /** Must follow every change to the word that did not come from [typeInWord] or [deleteInWord]. */
     internal fun restartWordLog() {
         wordLog.restart(
-            WordSeed(
-                glyphs = typingWord.slice(0 until index), keys = keyStates.slice(0 until stateIndex),
-                rawKeys = rawKeyStates.slice(0 until rawStateIndex), hasDigitPrefix = hasDigitPrefix
-            )
+            from = WordSeed(
+                glyphs = typingWord.slice(0 until index), overflow = longWordHelper.toList(),
+                keys = keyStates.slice(0 until stateIndex), rawKeys = rawKeyStates.slice(0 until rawStateIndex),
+                droppedKeys = droppedKeys.toList(), postToneEscapedWord = postToneEscapedWord,
+                hasDigitPrefix = hasDigitPrefix, tempDisableKey = tempDisableKey
+            ),
+            under = currentWordRules()
         )
     }
 
-    /** Recomputes the current word from [log], which must belong to another engine. */
+    private fun currentWordRules() = WordRules(
+        inputType = vInputType, checkSpelling = vCheckSpelling, modernOrthography = vUseModernOrthography,
+        bilingualAutoRestore = vBilingualAutoRestore, standaloneW = vStandaloneW, quickTelex = vQuickTelex, quickConsonant = vQuickConsonant,
+        grammarRepair = AutoWordingEngine.shared.isEnabled && AutoWordingEngine.shared.grammarRepairEnabled
+    )
+
+    private fun applyInWord(keyCode: UShort, caps: Boolean) {
+        if (!wordLog.accepts(currentWordRules())) restartWordLog()
+        wordLog.append(keyCode, caps)
+        when (wordStateMode) {
+            WordStateMode.LEGACY -> if (keyCode == KEY_DELETE) deleteInWord() else typeInWord(keyCode)
+            WordStateMode.REPLAY -> rebuildWord(wordLog)
+        }
+    }
+
+    /** Recomputes the current word from [log], leaving [hookOutput] as its last event set it. */
     internal fun rebuildWord(log: WordLog) {
-        clearBuffersInternal()
         val seed = log.seed
+        val events = log.events
+        // The last event may delete the whole word, which restarts this engine's own log.
+        val count = events.size
+        clearWordBuffers()
         seed.glyphs.forEachIndexed { i, glyph -> typingWord[i] = glyph }
         seed.keys.forEachIndexed { i, key -> keyStates[i] = key }
         seed.rawKeys.forEachIndexed { i, key -> rawKeyStates[i] = key }
         index = seed.glyphs.size
         stateIndex = seed.keys.size
         rawStateIndex = seed.rawKeys.size
+        longWordHelper.addAll(seed.overflow)
         hasDigitPrefix = seed.hasDigitPrefix
         if (vCheckSpelling != 0) checkSpelling()
-        for (event in log.events) {
+        tempDisableKey = seed.tempDisableKey
+        droppedKeys.addAll(seed.droppedKeys)
+        postToneEscapedWord = seed.postToneEscapedWord
+        for (i in 0 until count) {
+            val event = events[i]
             resetHookOutput()
             isCaps = (event and CAPS_MASK) != 0u
             val keyCode = (event and CHAR_MASK).toUShort()
@@ -869,8 +899,7 @@ class VietnameseEngineState {
                 previousWords.last().trailingSpaces = spaceCount
             }
         } else {
-            wordLog.append(KEY_DELETE, caps = false)
-            deleteInWord()
+            applyInWord(KEY_DELETE, caps = false)
             if (index == 0) {
                 specialChar.clear()
                 restoreLastTypingState()
@@ -952,8 +981,7 @@ class VietnameseEngineState {
             hasDigitPrefix = preserveDigitPrefix
         }
 
-        wordLog.append(keyCode, isCaps)
-        typeInWord(keyCode)
+        applyInWord(keyCode, isCaps)
         if (isBracketKey(keyCode)) endWordAtBracket(keyCode)
     }
 

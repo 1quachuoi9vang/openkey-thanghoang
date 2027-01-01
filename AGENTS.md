@@ -13,7 +13,7 @@ OpenKey Android is a 100% offline, privacy-first Vietnamese + English Input Meth
 | `shared-data/` | Single-Source Lexicon (`1` entry/line) | Canonical lexical data: `vietnamese_syllables.txt`, `vietnamese_priorities.tsv`, `vietnamese_compound_bigrams.tsv`, `english_words.tsv`, `english_next_word_bigrams.tsv`, and `typo_and_grammar_rules.tsv`. |
 | `scripts/sync_shared_lexicon.py` | Lexicon Code Generator | Deterministic generator (`--write`) and CI drift verifier (`--check`) that compiles `shared-data/*` into `VietnameseDictionaryCorpus.kt`. |
 | `scripts/setup_remote_vm.sh` | Remote Linux VM Bootstrap | Configures `rtk`, `gh`, and JVM proxy SSL truststore (`JAVA_TOOL_OPTIONS`) on Antigravity Remote Linux VMs (`JDK 17`). |
-| `.github/workflows/android-ci.yml` | Cloud CI/CD & APK Publisher | Runs `sync_shared_lexicon.py --check`, executes all `84` unit tests (`:openkey-core:test` + `:app:testDebugUnitTest`), builds the debug and unsigned release APKs, and tests `scripts/release_signing.sh` with throwaway keys. On the default branch, a separate job in the `release` environment signs the release APK and uploads `OpenKey-Android.apk` to a private draft release `v1.0.<versionCode>`, pinned to the built commit, on every push to `main`/`master`. Publishing the draft creates the tag; `v*` tag pushes do not trigger a build. |
+| `.github/workflows/android-ci.yml` | Cloud CI/CD & APK Publisher | Runs `sync_shared_lexicon.py --check`, executes all `84` unit tests (`:openkey-core:test` + `:app:testDebugUnitTest`), reruns the core suite with `WordStateMode.REPLAY` (`:openkey-core:replayTest`), builds the debug and unsigned release APKs, and tests `scripts/release_signing.sh` with throwaway keys. On the default branch, a separate job in the `release` environment signs the release APK and uploads `OpenKey-Android.apk` to a private draft release `v1.0.<versionCode>`, pinned to the built commit, on every push to `main`/`master`. Publishing the draft creates the tag; `v*` tag pushes do not trigger a build. |
 
 ---
 
@@ -35,7 +35,7 @@ OpenKey Android is a 100% offline, privacy-first Vietnamese + English Input Meth
    ```
 3. **Full Android Unit Test Suite + Debug APK Assembly (`84` tests — requires JDK 17+ + Android SDK `platforms;android-35`)**:
    ```bash
-   ./gradlew :openkey-core:test :app:testDebugUnitTest :app:assembleDebug --no-daemon
+   ./gradlew :openkey-core:test :openkey-core:replayTest :app:testDebugUnitTest :app:assembleDebug --no-daemon
    ```
    - Local Output APK: `app/build/outputs/apk/debug/app-debug.apk`
 4. **Cloud Build & Release via GitHub Actions (Zero Local Android SDK Required)**:
