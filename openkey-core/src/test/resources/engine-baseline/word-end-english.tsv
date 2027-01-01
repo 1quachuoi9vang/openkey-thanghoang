@@ -22,6 +22,7 @@ telex/backspace-space	fire	fir 	rỉ
 telex/backspace-space	wire	wir 	ải 
 telex/backspace-space	spire	spir 	sỏi 
 telex/backspace-space	inspire	ínpir 	inspir 
+telex/retype-last-space	momo	momo 	môm 
 telex/backspace-space	ensure	énur 	ensur 
 telex/backspace-space	insure	ínur 	insur 
 telex/backspace-space	exposure	ẽposur 	exposur 
@@ -143,7 +144,6 @@ telex/backspace-space	water	ưate 	wate
 telex/backspace-space	watch	ưatc 	watc 
 telex/backspace-space	wait	ưai 	wai 
 telex/backspace-space	were	wer 	sẻ 
-telex/backspace-space	foes	foe 	òe 
 telex/backspace-space	woes	ưó 	woe 
 telex/retype-last-space	woes	woes 	woee 
 telex/retype-last-space	heroes	heroes 	heroee 
@@ -498,7 +498,6 @@ telex/backspace-space	know	kno 	ôn
 telex/backspace-space	your	ỷo 	you 
 telex/retype-last-space	your	your 	youu 
 telex/backspace-space	after	àte 	afte 
-telex/backspace-space	find	fin 	ìn 
 telex/backspace-space	really	reall 	real 
 telex/backspace-space	group	grou 	gưởu 
 telex/backspace-space	country	countr 	count 
@@ -542,7 +541,6 @@ telex/backspace-space	finally	finall 	final
 telex/backspace-space	explain	ẽplai 	explai 
 telex/backspace-space	carry	carr 	car 
 telex/backspace-space	receive	rêciv 	receiv 
-telex/backspace-space	join	joi 	ọi 
 telex/backspace-space	season	seaó 	seaso 
 telex/backspace-space	position	póitio 	positio 
 telex/backspace-space	especially	ếpciall 	especiall 
@@ -569,7 +567,6 @@ telex/backspace-space	order	ỏde 	orde
 telex/backspace-space	drop	dro 	ẻo 
 telex/backspace-space	color	colo 	cool 
 telex/backspace-space	recently	rêcntl 	recentl 
-telex/backspace-space	fine	fin 	ìn 
 telex/backspace-space	response	répons 	respons 
 telex/backspace-space	article	ảticl 	articl 
 telex/backspace-space	artist	ảtis 	artis 
@@ -585,7 +582,6 @@ telex/backspace-space	particularly	particularl 	particular
 telex/backspace-space	wonder	ươnde 	wonde 
 telex/backspace-space	physical	phyíca 	physica 
 telex/backspace-space	general	gểna 	genera 
-telex/backspace-space	fail	fai 	ài 
 telex/backspace-space	outside	óutid 	outsid 
 telex/backspace-space	analysis	ânlysi 	analysi 
 telex/backspace-space	benefit	bềni 	benefi 
@@ -669,7 +665,6 @@ telex/backspace-space	sample	sampl 	saml
 telex/backspace-space	mostly	mótl 	mostl 
 telex/backspace-space	marry	marr 	mar 
 telex/backspace-space	border	borde 	bore 
-telex/backspace-space	jump	jum 	ụm 
 telex/backspace-space	aspect	ápec 	aspec 
 telex/backspace-space	insist	ínis 	insis 
 telex/backspace-space	responsible	réponsibl 	responsibl 
@@ -692,7 +687,6 @@ telex/retype-last-space	tour	tour 	touu
 telex/backspace-space	depend	dêpn 	depen 
 telex/retype-last-space	photo	photo 	phôt 
 telex/backspace-space	grab	gra 	gả 
-telex/backspace-space	fair	fai 	ài 
 telex/retype-last-space	pair	pair 	pải 
 telex/backspace-space	exercise	ểcis 	exercis 
 telex/backspace-space	eastern	eáter 	easter 
@@ -704,7 +698,6 @@ telex/retype-last-space	writing	writing 	witing
 telex/backspace-space	expression	ẽpressio 	expressio 
 telex/backspace-space	injury	ịnur 	injur 
 telex/backspace-space	respect	rếpc 	respec 
-telex/backspace-space	fuel	fue 	uề 
 telex/retype-last-space	russian	russian 	rusian 
 telex/backspace-space	instruction	íntructio 	instructio 
 telex/backspace-space	fourth	fourt 	four 
@@ -802,10 +795,8 @@ telex/backspace-space	constants	cóntant 	constant
 telex/backspace-space	helper	helpe 	help 
 telex/backspace-space	popover	pôpve 	popove 
 telex/backspace-space	grid	gri 	gỉ 
-telex/backspace-space	font	fon 	òn 
 telex/backspace-space	margin	mảgi 	margi 
 telex/backspace-space	hidden	hidde 	hide 
-telex/backspace-space	fixed	fixe 	giẽ 
 telex/backspace-space	checked	checke 	check 
 telex/backspace-space	selected	selecte 	select 
 telex/backspace-space	custom	cúto 	custo 

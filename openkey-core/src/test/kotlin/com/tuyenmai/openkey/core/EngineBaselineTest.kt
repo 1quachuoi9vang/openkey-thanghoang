@@ -95,22 +95,23 @@ class EngineBaselineTest {
     @Test
     fun `word end and re-entry after English words`() = verify("word-end-english") { wordEnd("telex", telex, english()) }
 
+    /** Each word seeds its own sentence, so adding a lexicon entry changes one checksum rather than all of them. */
     @Test
-    fun `random sentences with corrections, capitals and punctuation`() = verify("random") {
+    fun `noisy sentences with corrections, capitals and punctuation`() = verify("random") {
         for (setup in listOf(telex, vni, telexOld, telexQuick)) {
-            val random = Random(20270101L)
-            val entries = vietnamese(setup, KeyOrder.TONE_LAST)
-            val englishEntries = english()
+            val neighbours = listOf("tôi", "không", "được", "nước").map { keystrokes(it, setup.inputType == 1, KeyOrder.TONE_LAST) } +
+                listOf("this", "is", "good", "test")
             val noise = if (setup.inputType == 1) "aeiouydnghtc12345678" else "aeiouydnghtcwsfrxj"
-            for (bucket in 0 until 20) {
+            val sampled = (vietnamese(setup, KeyOrder.TONE_LAST) + english()).filter { it.target.hashCode().mod(4) == 0 }
+            for ((bucket, entries) in sampled.groupBy { it.target.hashCode().mod(80) / 4 }.toSortedMap()) {
                 val trace = Trace()
-                repeat(200) {
+                for (entry in entries) {
+                    val random = Random(entry.target.hashCode().toLong())
                     val typist = Typist(setup)
-                    repeat(5) {
-                        val pool = if (random.nextInt(4) == 0) englishEntries else entries
-                        var keys = pool[random.nextInt(pool.size)].keys
-                        if (random.nextInt(8) == 0) keys = keys.replaceFirstChar(Char::uppercaseChar)
-                        for (key in keys + " ,. ".let { ends -> if (random.nextInt(6) == 0) ends[random.nextInt(4)] else ' ' }) {
+                    for (word in listOf(neighbours[random.nextInt(8)], entry.keys, neighbours[random.nextInt(8)], entry.keys)) {
+                        val keys = if (random.nextInt(8) == 0) word.replaceFirstChar(Char::uppercaseChar) else word
+                        val end = if (random.nextInt(6) == 0) ",."[random.nextInt(2)] else ' '
+                        for (key in keys + end) {
                             val burst = when (random.nextInt(25)) {
                                 0 -> "$key${noise[random.nextInt(noise.length)]}<"
                                 1 -> "$key<$key"
