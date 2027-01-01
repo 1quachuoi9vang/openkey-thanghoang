@@ -435,7 +435,7 @@ class ImePipelineAndContextTest {
         val coordinator = BatchReplacementCoordinator()
         coordinator.resetExpectedCursor(5, knownSelection = true)
 
-        // commitBatch does NOT short-circuit commitText when deleteSurroundingText returns false
+        // The replacement only fits the text without the deleted characters (EditorFaultTest covers the key itself)
         val failingDeleteTarget = object : MockTextCommitterTarget() {
             override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
                 callLog.add("deleteSurroundingText($beforeLength, $afterLength)")
@@ -444,7 +444,7 @@ class ImePipelineAndContextTest {
         }
         val res = coordinator.commitBatch(failingDeleteTarget, backspaceCount = 1, replacement = "á")
         assertFalse(res)
-        assertTrue(failingDeleteTarget.callLog.contains("commitText(\"á\", 1)"), "commitText must not be short-circuited when deleteSurroundingText returns false")
+        assertFalse(failingDeleteTarget.callLog.contains("commitText(\"á\", 1)"), "A replacement must not be written next to the text it replaces")
         assertEquals(0, failingDeleteTarget.batchEditDepth, "endBatchEdit must always be called")
 
         // endBatchEdit is called in try/finally even if commitText throws
