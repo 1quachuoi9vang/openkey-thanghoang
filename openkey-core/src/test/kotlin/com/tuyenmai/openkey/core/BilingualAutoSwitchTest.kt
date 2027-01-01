@@ -127,7 +127,7 @@ class BilingualAutoSwitchTest {
         val collisionWords = listOf(
             "test ", "list ", "this ", "best ", "more ", "core ", "view ", "show ", "flow ",
             "user ", "vars ", "chars ", "docs ", "work ", "word ", "tree ", "free ", "see ",
-            "too ", "add ", "mix ", "fix ", "box "
+            "add ", "mix ", "fix ", "box "
         )
         for (w in collisionWords) {
             val screen = VirtualScreen()
@@ -152,6 +152,27 @@ class BilingualAutoSwitchTest {
             val screenVn = VirtualScreen()
             screenVn.typeASCII(vw)
             assertEquals(vw, screenVn.text, "Genuine Vietnamese word '$vw' must remain Vietnamese")
+        }
+    }
+
+    // 3b. `too`/`tô` is a context-ordered homograph (REQ-018)
+    @Test
+    fun testTooHomographKeepsVietnameseUnlessEnglishContext() {
+        val cases = listOf(
+            "too " to "tô ",
+            "Too " to "Tô ",
+            "too, " to "tô, ",
+            "cho anh too phowr " to "cho anh tô phở ",
+            "too mauf " to "tô màu ",
+            "too much " to "too much ",
+            "me too " to "me too ",
+            "it is too late " to "it is too late ",
+            "this is good too " to "this is good too "
+        )
+        for ((input, expected) in cases) {
+            val screen = VirtualScreen()
+            screen.typeASCII(input)
+            assertEquals(expected, screen.text, "Typing '$input'")
         }
     }
 

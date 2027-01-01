@@ -308,7 +308,6 @@ priority	fleet
 priority	greet
 priority	tweet
 priority	beet
-priority	too
 priority	tool
 priority	tools
 priority	tooth
@@ -638,6 +637,7 @@ lookback	hex
 lookback	moon
 lookback	noon
 lookback	soon
+lookback	too
 lookback	seen
 lookback	seem
 lookback	beef

@@ -352,4 +352,20 @@ class VietnameseEngineTest {
         screen.typeASCII("i")
         assertEquals(currentText, screen.text, "Redundant trailing 'i' on valid syllable must be consumed without altering text")
     }
+
+    @Test
+    fun testUayRimePlacesToneOnCircumflexVowel() {
+        val cases = listOf(
+            "khuaays " to "khuấy ", "khuaasy " to "khuấy ", "khuasay " to "khuấy ", "khuaysa " to "khuấy ",
+            "nguaayr " to "nguẩy ", "nguaary " to "nguẩy ", "quaays " to "quấy ", "muas " to "múa "
+        )
+        for (modern in listOf(0, 1)) {
+            VietnameseEngine.syncConfig(useModernOrthography = modern)
+            for ((input, expected) in cases) {
+                val screen = VirtualScreen()
+                screen.typeASCII(input)
+                assertEquals(expected, screen.text, "Typing '$input' with useModernOrthography=$modern")
+            }
+        }
+    }
 }
