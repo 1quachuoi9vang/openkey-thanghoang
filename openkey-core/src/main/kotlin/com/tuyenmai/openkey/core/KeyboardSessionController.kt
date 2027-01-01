@@ -146,17 +146,6 @@ class KeyboardSessionController(
         }
     }
 
-    private fun applyLanguageSwitchIfRequested(snapshot: HookSnapshot) {
-        val requested = snapshot.languageSwitchRequest
-        if (requested in 0..1 && requested != editorUiState.language) {
-            VietnameseEngine.syncConfig(language = requested)
-            if (settingsStore.useSmartSwitchKey && editorUiState.packageName.isNotBlank()) {
-                smartSwitchStore.setAppLanguage(editorUiState.packageName, requested)
-            }
-            updateEditorUiState(editorUiState.copy(language = requested))
-        }
-    }
-
     fun addUiStateListener(listener: (EditorUiState) -> Unit) {
         uiStateListeners.add(listener)
         listener(editorUiState)
@@ -367,7 +356,7 @@ class KeyboardSessionController(
                         return true
                     }
 
-                    val snap = VietnameseEngine.handleKeyEventCommitFirst(keyCode, caps, false) { snapshot ->
+                    VietnameseEngine.handleKeyEventCommitFirst(keyCode, caps, false) { snapshot ->
                         if (snapshot.code == HookCodeState.WILL_PROCESS ||
                             snapshot.code == HookCodeState.RESTORE ||
                             snapshot.code == HookCodeState.RESTORE_AND_START_NEW_SESSION
@@ -380,7 +369,6 @@ class KeyboardSessionController(
                     if (editorUiState.suppressSuggestions) autoWordingEngine.clearCandidates()
                     val wordContext = VietnameseEngine.getWordContext()
                     _composingWord = wordContext.composedWord
-                    applyLanguageSwitchIfRequested(snap)
                     return true
                 } else {
                     _composingWord = ""
@@ -532,7 +520,7 @@ class KeyboardSessionController(
                 }
                 _composingWord = ""
                 val keyCode = VietnameseData.KEY_SPACE.toInt()
-                val snap = VietnameseEngine.handleKeyEventCommitFirst(keyCode, 0, false) { snapshot ->
+                VietnameseEngine.handleKeyEventCommitFirst(keyCode, 0, false) { snapshot ->
                     if (snapshot.code == HookCodeState.WILL_PROCESS ||
                         snapshot.code == HookCodeState.RESTORE ||
                         snapshot.code == HookCodeState.RESTORE_AND_START_NEW_SESSION
@@ -547,7 +535,6 @@ class KeyboardSessionController(
                     _lastWordSpaceTimestampMs = nowMs
                 }
                 if (editorUiState.suppressSuggestions) autoWordingEngine.clearCandidates()
-                applyLanguageSwitchIfRequested(snap)
                 return true
             }
 
@@ -560,7 +547,7 @@ class KeyboardSessionController(
                             batchCoordinator.commitBatch(target, rep.first, rep.second)
                         }
                     } else if (editorUiState.language == 1) {
-                        val snap = VietnameseEngine.handleKeyEventCommitFirst(VietnameseData.KEY_RETURN.toInt(), 0, false) { snapshot ->
+                        VietnameseEngine.handleKeyEventCommitFirst(VietnameseData.KEY_RETURN.toInt(), 0, false) { snapshot ->
                             if ((snapshot.code == HookCodeState.WILL_PROCESS ||
                                         snapshot.code == HookCodeState.RESTORE ||
                                         snapshot.code == HookCodeState.RESTORE_AND_START_NEW_SESSION) &&
@@ -569,7 +556,6 @@ class KeyboardSessionController(
                                 batchCoordinator.commitBatch(target, snapshot.backspaceCount, snapshot.decodedString)
                             }
                         }
-                        applyLanguageSwitchIfRequested(snap)
                     }
                 }
                 _composingWord = ""
@@ -685,6 +671,13 @@ class KeyboardSessionController(
         _canDoubleSpacePeriod = false
         autoInsertedSpaceAfterCandidate = false
         val target = committer ?: return false
+        if (deltaChars != 0) {
+            _composingWord = ""
+            _previousWord = ""
+            _englishWordStartOk = true
+            VietnameseEngine.resetSession()
+            autoWordingEngine.clearCandidates()
+        }
         return target.moveCursorBy(deltaChars)
     }
 

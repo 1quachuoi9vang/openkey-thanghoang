@@ -121,8 +121,8 @@ class VietnameseEngineTest {
         screen.typeASCII("tieng")
         val snapS = screen.typeChar('s')
         assertEquals(HookCodeState.WILL_PROCESS, snapS.code, "Typing 's' on 'tieng' must trigger WILL_PROCESS")
-        assertEquals(4, snapS.backspaceCount, "backspaceCount must be 4 on 's' in 'tiengs' (replacing 'ieng')")
-        assertEquals(4, snapS.newCharCount, "newCharCount must be 4 ('iếng')")
+        assertEquals(3, snapS.backspaceCount, "backspaceCount must be 3 on 's' in 'tiengs' (replacing 'eng')")
+        assertEquals(3, snapS.newCharCount, "newCharCount must be 3 ('ếng')")
         assertEquals("tiếng", screen.text)
 
         // "vietej" -> "việt"

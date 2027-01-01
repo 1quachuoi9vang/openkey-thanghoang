@@ -526,7 +526,6 @@ object BilingualAutoSwitchEngine {
         state.previousWords.add(PreviousWordEntry(rawString = restoredStr, composedString = restoredStr, rawKeys = curKeys, composedWord = curKeys, wasRestoredToEnglish = true))
         if (state.previousWords.size > 2) state.previousWords.removeAt(0)
         state.consecutiveEnglishWordCount += newlyRestoredPrev + 1
-        if (state.consecutiveEnglishWordCount >= 3) state.hookOutput.languageSwitchRequest = 0
         return true
     }
 
@@ -578,7 +577,6 @@ object BilingualAutoSwitchEngine {
             if (state.previousWords.size > 2) state.previousWords.removeAt(0)
             if (isEng && state.vBilingualAutoRestore != 0) {
                 state.consecutiveEnglishWordCount++
-                if (state.consecutiveEnglishWordCount >= 3) state.hookOutput.languageSwitchRequest = 0
             } else {
                 state.consecutiveEnglishWordCount = 0
             }
@@ -616,7 +614,6 @@ object BilingualAutoSwitchEngine {
             if (state.previousWords.size > 2) repeat(state.previousWords.size - 2) { state.previousWords.removeAt(0) }
             if (isEng && state.vBilingualAutoRestore != 0) {
                 state.consecutiveEnglishWordCount += 1
-                if (state.consecutiveEnglishWordCount >= 3) state.hookOutput.languageSwitchRequest = 0
             } else {
                 state.consecutiveEnglishWordCount = 0
             }

@@ -788,13 +788,6 @@ class BilingualAutoSwitchTest {
             val testScreen = VirtualScreen()
             testScreen.typeASCII("test ")
             assertEquals("tét ", testScreen.text, "When bilingualAutoRestore=0, 'test ' must stay Vietnamese 'tét '")
-
-            val streakScreen = VirtualScreen()
-            val snaps = streakScreen.typeASCII("one two three ")
-            assertTrue(
-                snaps.all { it.languageSwitchRequest == -1 },
-                "When bilingualAutoRestore=0, typing English words must not emit auto languageSwitchRequest"
-            )
         } finally {
             VietnameseEngine.syncConfig(bilingualAutoRestore = 1)
         }

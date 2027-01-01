@@ -14,8 +14,7 @@ data class HookSnapshot(
     val newCharCount: Int = 0,
     val extCode: Int = 0,
     val shouldSendControlKey: Boolean = false,
-    val utf16Chars: List<UShort> = emptyList(),
-    val languageSwitchRequest: Int = -1
+    val utf16Chars: List<UShort> = emptyList()
 ) {
     val decodedString: String
         get() = utf16Chars.map { it.toInt().toChar() }.joinToString("")

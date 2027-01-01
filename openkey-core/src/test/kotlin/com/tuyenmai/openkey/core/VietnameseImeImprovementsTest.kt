@@ -163,10 +163,10 @@ class VietnameseImeImprovementsTest {
     }
 
     // -------------------------------------------------------------------------
-    // Phase 1.3: KeyboardSessionController.dispose() & languageSwitchRequest
+    // Phase 1.3: KeyboardSessionController.dispose() & English streaks
     // -------------------------------------------------------------------------
     @Test
-    fun `test KeyboardSessionController dispose unregisters listener and honors languageSwitchRequest`() {
+    fun `test KeyboardSessionController dispose unregisters listener and English streak keeps session language`() {
         val storage = InMemoryKeyValueStorage()
         val store = OpenKeySettingsStore(storage).apply {
             language = 1
@@ -181,28 +181,28 @@ class VietnameseImeImprovementsTest {
         controller.onStartInput(EditorContext(packageName = "com.zalo"))
         assertEquals(1, controller.editorUiState.language)
 
-        // Typing 3 consecutive English words in VI mode triggers HookSnapshot.languageSwitchRequest = 0
+        // Consecutive English words are context only; the session language changes only on an explicit toggle
         for (ch in "this is good ") {
             if (ch == ' ') controller.onKeyAction(KeyAction.Space)
             else controller.onKeyAction(KeyAction.CommitChar(ch.toString()))
         }
         assertEquals("this is good ", committer.text.toString())
         assertEquals(
-            0,
+            1,
             controller.editorUiState.language,
-            "Session language must auto-switch to English (0) after 3 consecutive English words"
+            "An English streak must not switch the session language"
         )
         assertEquals(
             1,
             store.language,
-            "Global settingsStore.language must remain untouched (1) on session auto-switch (AC-028.1)"
+            "Global settingsStore.language must remain untouched (1) (AC-028.1)"
         )
 
         // Dispose controller -> subsequent settingsStore.language changes must not mutate disposed controller
         controller.dispose()
-        store.language = 1
+        store.language = 0
         assertEquals(
-            0,
+            1,
             controller.editorUiState.language,
             "Disposed KeyboardSessionController must not receive further settingsStore listener callbacks"
         )

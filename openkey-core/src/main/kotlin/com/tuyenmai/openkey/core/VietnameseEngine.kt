@@ -106,7 +106,6 @@ class VietnameseEngineState {
         var newCharCount: Int = 0
         var extCode: Int = 0
         val charData = UIntArray(32)
-        var languageSwitchRequest: Int = -1
     }
     val hookOutput = HookOutput()
 
@@ -619,52 +618,8 @@ class VietnameseEngineState {
         }
     }
 
-    fun handleKeyEvent(keyCode: UShort, capsStatus: Int, isOtherControlKey: Boolean = false): HookSnapshot {
-        val awEngine = AutoWordingEngine.shared
-        val needsContext = awEngine.isEnabled && (awEngine.shorthandExpansionEnabled || awEngine.candidateSuggestionsEnabled)
-
-        val preContext = if (needsContext) lock.withLock { getWordContextUnlocked(keyCode) } else OKWordContext()
-        val intercept = if (needsContext) awEngine.interceptBeforeKeyEvent(keyCode, preContext) else null
-        if (intercept != null) {
-            lock.withLock { commitExternalExpansion() }
-            return intercept
-        }
-
-        val snapshot = lock.withLock {
-            hookOutput.code = HookCodeState.DO_NOTHING
-            hookOutput.backspaceCount = 0
-            hookOutput.newCharCount = 0
-            hookOutput.extCode = 0
-            hookOutput.charData[0] = 0u
-            hookOutput.languageSwitchRequest = -1
-
-            val isAlphaKey = !VietnameseData.isNumberKey(keyCode) && !charKeyCode.contains(keyCode)
-            isCaps = (capsStatus == 1) || (capsStatus == 2 && isAlphaKey)
-
-            val isWordBreakCondition = (VietnameseData.isNumberKey(keyCode) && capsStatus == 1) ||
-                    isOtherControlKey ||
-                    isWordBreak(false, keyCode) ||
-                    (index == 0 && VietnameseData.isNumberKey(keyCode))
-
-            if (isWordBreakCondition) {
-                handleWordBreakOrControlKey(keyCode, capsStatus)
-            } else if (keyCode == KEY_SPACE) {
-                handleSpaceKey()
-            } else if (keyCode == KEY_DELETE) {
-                handleDeleteKey()
-            } else {
-                handleCharacterKey(keyCode)
-            }
-
-            buildOutputSnapshot(keyCode)
-        }
-
-        if (needsContext) {
-            val postContext = lock.withLock { getWordContextUnlocked(keyCode) }
-            awEngine.didProcessKeyEvent(keyCode, snapshot, preContext, postContext)
-        }
-        return snapshot
-    }
+    fun handleKeyEvent(keyCode: UShort, capsStatus: Int, isOtherControlKey: Boolean = false): HookSnapshot =
+        handleKeyEventCommitFirst(keyCode, capsStatus, isOtherControlKey) {}
 
     fun handleKeyEventCommitFirst(
         keyCode: UShort,
@@ -689,7 +644,6 @@ class VietnameseEngineState {
             hookOutput.newCharCount = 0
             hookOutput.extCode = 0
             hookOutput.charData[0] = 0u
-            hookOutput.languageSwitchRequest = -1
 
             val isAlphaKey = !VietnameseData.isNumberKey(keyCode) && !charKeyCode.contains(keyCode)
             isCaps = (capsStatus == 1) || (capsStatus == 2 && isAlphaKey)
@@ -701,15 +655,13 @@ class VietnameseEngineState {
 
             if (isWordBreakCondition) {
                 handleWordBreakOrControlKey(keyCode, capsStatus)
+                buildOutputSnapshot(keyCode)
             } else if (keyCode == KEY_SPACE) {
                 handleSpaceKey()
-            } else if (keyCode == KEY_DELETE) {
-                handleDeleteKey()
+                buildOutputSnapshot(keyCode)
             } else {
-                handleCharacterKey(keyCode)
+                processInWordKey(keyCode)
             }
-
-            buildOutputSnapshot(keyCode)
         }
 
         // Commit FIRST outside engine lock
@@ -1128,6 +1080,49 @@ class VietnameseEngineState {
         }
     }
 
+    private fun composingTextOnScreen(): String {
+        if (spaceCount > 0 || specialChar.isNotEmpty()) return ""
+        val sb = StringBuilder()
+        for (w in longWordHelper) sb.append(decodeOutputChar(GET(w)))
+        for (i in 0 until index) sb.append(decodeOutputChar(GET(typingWord[i])))
+        return sb.toString()
+    }
+
+    /**
+     * In-word edits emit the difference between the composition before and after the key, so the screen cannot drift
+     * from [typingWord] however many characters a rule touched.
+     */
+    private fun processInWordKey(keyCode: UShort): HookSnapshot {
+        val before = composingTextOnScreen()
+        val isDelete = keyCode == KEY_DELETE
+        if (isDelete) handleDeleteKey() else handleCharacterKey(keyCode)
+        // Deleting outside or to the start of a word re-enters earlier text; brackets and a suspended engine pass through.
+        if ((isDelete && before.length <= 1) || isBracketKey(keyCode) || willTempOffEngine) return buildOutputSnapshot(keyCode)
+
+        val after = composingTextOnScreen()
+        val typed = VietnameseData.keyCodeToCharacter(keyCode.toUInt() or (if (isCaps) CAPS_MASK else 0u))
+        val untouched = if (isDelete) before.dropLast(1) else before + typed.toInt().toChar()
+        if (after == untouched) {
+            hookOutput.code = HookCodeState.DO_NOTHING
+            return HookSnapshot(code = HookCodeState.DO_NOTHING, extCode = hookOutput.extCode)
+        }
+        val keep = before.commonPrefixWith(after).length
+        val inserted = after.substring(keep).map { it.code.toUShort() }
+        if (hookOutput.code == HookCodeState.DO_NOTHING) hookOutput.code = HookCodeState.WILL_PROCESS
+        return HookSnapshot(
+            code = hookOutput.code,
+            backspaceCount = before.length - keep,
+            newCharCount = inserted.size,
+            extCode = hookOutput.extCode,
+            utf16Chars = inserted
+        )
+    }
+
+    private fun decodeOutputChar(data: UInt): Char {
+        val isLiteral = (data and PURE_CHARACTER_MASK) != 0u || (data and CHAR_CODE_MASK) != 0u
+        return (if (isLiteral) (data and 0xFFFFu).toUShort() else VietnameseData.keyCodeToCharacter(data)).toInt().toChar()
+    }
+
     fun evaluateWordBreakRestore(breakKeyCode: UShort, handleCode: Int): Boolean {
         return BilingualAutoSwitchEngine.evaluateWordBreakRestore(this, breakKeyCode, handleCode)
     }
@@ -1140,22 +1135,14 @@ class VietnameseEngineState {
                 newCharCount = 0,
                 extCode = hookOutput.extCode,
                 shouldSendControlKey = false,
-                utf16Chars = emptyList(),
-                languageSwitchRequest = hookOutput.languageSwitchRequest
+                utf16Chars = emptyList()
             )
         }
 
         val chars = mutableListOf<UShort>()
         if (hookOutput.newCharCount > 0) {
             for (k in (hookOutput.newCharCount - 1) downTo 0) {
-                val tempChar = hookOutput.charData[k]
-                if ((tempChar and PURE_CHARACTER_MASK) != 0u) {
-                    chars.add((tempChar and 0xFFFFu).toUShort())
-                } else if ((tempChar and CHAR_CODE_MASK) == 0u) {
-                    chars.add(VietnameseData.keyCodeToCharacter(tempChar))
-                } else {
-                    chars.add((tempChar and 0xFFFFu).toUShort())
-                }
+                chars.add(decodeOutputChar(hookOutput.charData[k]).code.toUShort())
             }
         }
 
@@ -1178,8 +1165,7 @@ class VietnameseEngineState {
             newCharCount = chars.size,
             extCode = hookOutput.extCode,
             shouldSendControlKey = shouldSendControl,
-            utf16Chars = chars,
-            languageSwitchRequest = hookOutput.languageSwitchRequest
+            utf16Chars = chars
         )
     }
 }
