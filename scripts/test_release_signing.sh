@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Exercises release_signing.sh with throwaway keys: test_release_signing.sh <unsigned-release.apk> <debuggable.apk>
+# Exercises release_signing.sh with throwaway keys: test_release_signing.sh <release.apk> <debuggable.apk>
 set -euo pipefail
 
 UNSIGNED=$(realpath "$1")
@@ -50,13 +50,16 @@ expect_failure "APK is debuggable" "${SCRIPT}" sign "${DEBUGGABLE}" good.lineage
 expect_failure "RELEASE_KEYSTORE_PASSWORD is not set" env RELEASE_KEYSTORE_PASSWORD= "${SCRIPT}" sign "${UNSIGNED}" good.lineage out.apk
 
 "${APKSIGNER}" sign --ks old.jks --ks-pass env:RELEASE_KEYSTORE_PASSWORD --out oldkey.apk "${UNSIGNED}"
-expect_failure "not signed by the release key alone" "${SCRIPT}" verify oldkey.apk good.lineage
+expect_failure "not signed by the expected key alone" "${SCRIPT}" verify oldkey.apk good.lineage
+"${SCRIPT}" verify-unrotated oldkey.apk
+echo "ok: unrotated APK"
+expect_failure "not signed by the expected key alone" "${SCRIPT}" verify-unrotated rotated.apk
 
 # Default rotation floor (Android 13) in apksigner 33+: the old key stays valid on API 29-32.
 "${APKSIGNER}" sign --ks old.jks --ks-pass env:RELEASE_KEYSTORE_PASSWORD \
   --next-signer --ks new.jks --ks-pass env:RELEASE_KEYSTORE_PASSWORD --lineage good.lineage \
   --rotation-min-sdk-version 33 --out floor33.apk "${UNSIGNED}"
-expect_failure "API 29: APK is not signed by the release key alone" "${SCRIPT}" verify floor33.apk good.lineage
+expect_failure "API 29: APK is not signed by the expected key alone" "${SCRIPT}" verify floor33.apk good.lineage
 
 "${APKSIGNER}" lineage --in good.lineage --out rollback.lineage \
   --signer --ks old.jks --ks-pass env:RELEASE_KEYSTORE_PASSWORD --set-rollback true

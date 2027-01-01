@@ -58,10 +58,20 @@ jobs:
       - name: Run Unit Tests and Assemble APKs
         run: ./gradlew :openkey-core:test :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease --no-daemon --stacktrace
 
+      - name: Collect Release APK
+        run: |
+          set -euo pipefail
+          if [[ -e app/openkey-release.lineage ]]; then
+            cp app/build/outputs/apk/release/app-release-unsigned.apk release-build.apk
+          else
+            cp app/build/outputs/apk/release/app-release.apk release-build.apk
+            scripts/release_signing.sh verify-unrotated release-build.apk
+          fi
+
       - name: Test Release Signing with Throwaway Keys
         run: >-
           scripts/test_release_signing.sh
-          app/build/outputs/apk/release/app-release-unsigned.apk
+          release-build.apk
           app/build/outputs/apk/debug/app-debug.apk
 
       - name: Check Release Signing Lineage
@@ -69,7 +79,7 @@ jobs:
           if [[ -e app/openkey-release.lineage ]]; then
             scripts/release_signing.sh check-lineage app/openkey-release.lineage
           else
-            echo "::warning::app/openkey-release.lineage is not committed yet, so releases from main will fail"
+            echo "::warning::app/openkey-release.lineage is not committed yet, so releases are signed with the public key"
           fi
 
       - name: Upload Debug APK
@@ -78,11 +88,11 @@ jobs:
           name: OpenKey-Android-debug
           path: app/build/outputs/apk/debug/app-debug.apk
 
-      - name: Upload Unsigned Release APK
+      - name: Upload Release Build
         uses: actions/upload-artifact@v4
         with:
-          name: OpenKey-Android-unsigned
-          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          name: OpenKey-Android-release-build
+          path: release-build.apk
 
   release:
     name: Sign & Release APK
@@ -145,12 +155,12 @@ jobs:
           echo "is_draft=${IS_DRAFT}" >> "$GITHUB_OUTPUT"
           echo "should_release=${SHOULD_RELEASE}" >> "$GITHUB_OUTPUT"
 
-      - name: Download Unsigned Release APK
+      - name: Download Release Build
         if: steps.version.outputs.should_release == 'true'
         uses: actions/download-artifact@v4
         with:
-          name: OpenKey-Android-unsigned
-          path: unsigned
+          name: OpenKey-Android-release-build
+          path: release-build
 
       - name: Sign Release APK
         if: steps.version.outputs.should_release == 'true'
@@ -160,10 +170,15 @@ jobs:
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
         run: |
           set -euo pipefail
+          if [[ ! -e app/openkey-release.lineage ]]; then
+            scripts/release_signing.sh verify-unrotated release-build/release-build.apk
+            cp release-build/release-build.apk OpenKey-Android.apk
+            exit 0
+          fi
           export RELEASE_KEYSTORE_PATH="${RUNNER_TEMP}/release.jks"
           trap 'rm -f "${RELEASE_KEYSTORE_PATH}"' EXIT
           (umask 077 && base64 -d <<< "${RELEASE_KEYSTORE_BASE64}" > "${RELEASE_KEYSTORE_PATH}")
-          scripts/release_signing.sh sign unsigned/app-release-unsigned.apk app/openkey-release.lineage OpenKey-Android.apk
+          scripts/release_signing.sh sign release-build/release-build.apk app/openkey-release.lineage OpenKey-Android.apk
 
       - name: Publish APK to GitHub Releases (Private Obtainium Draft by Default)
         if: steps.version.outputs.should_release == 'true'
