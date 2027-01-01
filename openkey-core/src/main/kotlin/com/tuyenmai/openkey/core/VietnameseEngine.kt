@@ -63,6 +63,7 @@ class VietnameseEngineState {
     val rawKeyStates = UIntArray(64) { KEY_EMPTY.toUInt() }
     var rawStateIndex: Int = 0
     val droppedKeys = mutableListOf<Pair<UInt, Int>>()
+    private var postToneEscapedWord: List<UInt>? = null
 
     var hasDigitPrefix: Boolean = false
     var wordStartOk: Boolean = true
@@ -153,6 +154,7 @@ class VietnameseEngineState {
         stateIndex = 0
         rawStateIndex = 0
         droppedKeys.clear()
+        postToneEscapedWord = null
         hasDigitPrefix = false
         tempDisableKey = false
         isChanged = false
@@ -446,8 +448,43 @@ class VietnameseEngineState {
         }
     }
 
+    /** `khor` + `e` -> `khỏe`, but `hos` + `e` -> `hose`: only when the raw keys are not an English word. */
+    private fun formsVietnameseOnlyOeRime(): Boolean {
+        if (CHR(vowelEndIndex) != KEY_O) return false
+        val dict = VietnameseDictionary.shared
+        val raw = StringBuilder()
+        for (i in 0 until rawStateIndex) {
+            val c = VietnameseData.keyCodeToCharacter(rawKeyStates[i])
+            if (c != 0.toUShort()) raw.append(c.toInt().toChar())
+        }
+        return dict.isValidVietnameseSyllable(getComposedWordInternal() + "e") && !dict.isEnglishWord(raw.toString().lowercase())
+    }
+
+    /** Second `e` after a post-tone escape (`tis|e|e`) proves `iê`/`uê`: reinstate the toned stem dropped by the escape. */
+    private fun recomposePostToneEscape(keyCode: UShort): Boolean {
+        val stem = postToneEscapedWord ?: return false
+        postToneEscapedWord = null
+        if (keyCode != KEY_E || stem.size + 2 != index || CHR(index - 1) != KEY_E) return false
+        val oldScreenLength = index
+        val escapedE = typingWord[index - 1]
+        val mark = stem.fold(0u) { acc, w -> acc or (w and MARK_MASK) }
+        for (i in stem.indices) typingWord[i] = stem[i] and MARK_MASK.inv()
+        typingWord[stem.size] = escapedE or TONE_MASK
+        typingWord[stem.size + 1] = KEY_EMPTY.toUInt()
+        index = stem.size + 1
+        insertMark(markMask = mark, canModifyFlag = false)
+        if (vCheckSpelling != 0) checkSpelling()
+        hookOutput.code = HookCodeState.WILL_PROCESS
+        hookOutput.backspaceCount = oldScreenLength
+        hookOutput.newCharCount = index
+        hookOutput.extCode = 3
+        for (i in 0 until index) hookOutput.charData[index - 1 - i] = GET(typingWord[i])
+        return true
+    }
+
     fun checkLiveMidWordAutoEscape(keyCode: UShort): Boolean {
         if (vInputType != 0 || vBilingualAutoRestore == 0) return false
+        if (recomposePostToneEscape(keyCode)) return true
 
         // 1. Double-Consonant rr/ff/ss + Letter Live Mid-Word Restoration
         // ("correct", "error", "office", "offset", "offline", "offload", "offshore", "passport", "message")
@@ -520,8 +557,11 @@ class VietnameseEngineState {
                 val noTone = vRange.none { (typingWord[it] and (TONE_MASK or TONEW_MASK)) != 0u }
                 val hasMark = vRange.any { (typingWord[it] and MARK_MASK) != 0u }
                 val prevIsMark = rawStateIndex >= 2 && isMarkKey((rawKeyStates[rawStateIndex - 2] and CHAR_MASK).toUShort())
-                if (noEorY && noTone && hasMark && prevIsMark) {
+                if (noEorY && noTone && hasMark && prevIsMark && !formsVietnameseOnlyOeRime()) {
+                    val lastVowel = CHR(vowelEndIndex)
+                    val escaped = if (lastVowel == KEY_I || lastVowel == KEY_U) typingWord.slice(0 until index) else null
                     restoreWordFromRawKeys(oldScreenLength = index)
+                    postToneEscapedWord = escaped
                     return true
                 }
             }
@@ -815,6 +855,7 @@ class VietnameseEngineState {
     fun handleDeleteKey() {
         if (BilingualAutoSwitchEngine.handleSingleBackspaceUndo(this)) return
         lastSpaceUptime = 0.0
+        postToneEscapedWord = null
         hookOutput.code = HookCodeState.DO_NOTHING
         hookOutput.extCode = 2 // Delete
         if (specialChar.isNotEmpty()) {

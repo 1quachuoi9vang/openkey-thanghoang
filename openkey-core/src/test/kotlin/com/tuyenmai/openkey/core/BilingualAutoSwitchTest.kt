@@ -176,6 +176,48 @@ class BilingualAutoSwitchTest {
         }
     }
 
+    // 3c. Tone typed directly after the glide must not lock out iê/uê/oe composition
+    @Test
+    fun testEarlyToneBeforeCircumflexEComposes() {
+        val cases = listOf(
+            "tiseeng" to "tiếng", "biseet" to "biết", "nhifeeu" to "nhiều", "hijeen" to "hiện",
+            "kireem" to "kiểm", "nhujee" to "nhuệ", "Tiseeng" to "Tiếng", "TISEENG" to "TIẾNG",
+            "khore" to "khoẻ", "khose" to "khoé"
+        )
+        for ((input, expected) in cases) {
+            val screen = VirtualScreen()
+            screen.typeASCII(input)
+            assertEquals(expected, screen.text, "Live composition of '$input'")
+            screen.typeChar(' ')
+            assertEquals("$expected ", screen.text, "Word break after '$input'")
+        }
+        for (w in listOf("more ", "fire ", "sure ", "use ", "life ", "hose ", "lose ", "nose ", "user ", "wise ", "disease ")) {
+            val screen = VirtualScreen()
+            screen.typeASCII(w)
+            assertEquals(w, screen.text, "English '$w' must stay raw")
+        }
+    }
+
+    // 3d. English words whose Telex reading displaced them with no recovery path
+    @Test
+    fun testEnglishWordsWithUnlikelyVietnameseReading() {
+        val cases = listOf(
+            "wrong " to "wrong ", "won " to "won ", "away " to "away ", "defend " to "defend ",
+            "refer " to "refer ", "major " to "major ", "terms " to "terms ",
+            "turn off " to "turn off ", "iff " to "if ",
+            "air " to "ải ", "air force " to "air force ", "hair color " to "hair color ",
+            "chaos " to "cháo ", "beer " to "bể ",
+            "life " to "life ", "known " to "known ", "noise " to "noise ", "palace " to "palace ",
+            "reply " to "reply ", "zero " to "zero ", "ghost " to "ghost ", "physics " to "physics ",
+            "songs " to "sóng ", "two days " to "two days ", "teen " to "tên ", "queen " to "quên "
+        )
+        for ((input, expected) in cases) {
+            val screen = VirtualScreen()
+            screen.typeASCII(input)
+            assertEquals(expected, screen.text, "Typing '$input'")
+        }
+    }
+
     // 4. 1-2 word English phrase look-back restoration (REQ-003)
     @Test
     fun testTwoWordLookbackRestoration() {
@@ -1112,6 +1154,40 @@ class BilingualAutoSwitchTest {
                 doubleSpacePeriod = false
             )
         }
+    }
+
+    // 27b. First backspace reverts any automatic conversion; the second deletes a character
+    @Test
+    fun testFirstBackspaceRevertsConversionSecondDeletes() {
+        val cases = listOf(
+            Triple("this ", "thí", "th"),
+            Triple("this,", "thí", "th"),
+            Triple("this.", "thí", "th"),
+            Triple("this?", "thí", "th"),
+            Triple("too much ", "tô much", "tô muc"),
+            Triple("cho too much ", "cho tô much", "cho tô muc"),
+            Triple("the the ", "the the", "the th"),
+            Triple("turn off ", "turn of", "turn o")
+        )
+        for ((input, afterFirst, afterSecond) in cases) {
+            val screen = VirtualScreen()
+            screen.typeASCII(input)
+            screen.typeKey(VietnameseData.KEY_DELETE.toInt())
+            assertEquals(afterFirst, screen.text, "First backspace after '$input'")
+            screen.typeKey(VietnameseData.KEY_DELETE.toInt())
+            assertEquals(afterSecond, screen.text, "Second backspace after '$input'")
+        }
+
+        val kept = VirtualScreen()
+        kept.typeASCII("too much ")
+        kept.typeKey(VietnameseData.KEY_DELETE.toInt())
+        kept.typeASCII(" good ")
+        assertEquals("tô much good ", kept.text, "A reverted conversion must not be reapplied or corrupt later lookback")
+
+        val plain = VirtualScreen()
+        plain.typeASCII("anh, ")
+        plain.typeKey(VietnameseData.KEY_DELETE.toInt())
+        assertEquals("anh,", plain.text, "Without a conversion backspace deletes one character")
     }
 
     // 28. Stage 2B: PAR-03 Single-Backspace Undo, Double-Space Period, and previousWords Reset

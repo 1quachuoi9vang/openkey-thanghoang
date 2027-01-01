@@ -454,4 +454,35 @@ class VietnameseImeImprovementsTest {
         controller.onSystemSubtypeChanged("vi_VN")
         assertEquals(1, controller.editorUiState.language)
     }
+
+    @Test
+    fun `test first backspace reverts conversion and second deletes through controller`() {
+        fun run(language: Int, input: String): List<String> {
+            val store = OpenKeySettingsStore(InMemoryKeyValueStorage()).apply {
+                this.language = language
+                useSmartSwitchKey = false
+            }
+            val committer = BufferCommitter()
+            val controller = KeyboardSessionController(settingsStore = store, committer = committer, autoWordingEngine = AutoWordingEngine.shared)
+            controller.onStartInput(EditorContext(packageName = "com.chrome"))
+            AutoWordingEngine.shared.syncConfig(isEnabled = true, grammarRepair = true, shorthandExpansion = true, candidateSuggestions = false, doubleSpacePeriod = false)
+            val seen = mutableListOf<String>()
+            for (ch in input) {
+                when (ch) {
+                    ' ' -> controller.onKeyAction(KeyAction.Space)
+                    '<' -> { controller.onKeyAction(KeyAction.Backspace); seen.add(committer.text.toString()) }
+                    else -> controller.onKeyAction(KeyAction.CommitChar(ch.toString()))
+                }
+            }
+            return seen + committer.text.toString()
+        }
+
+        assertEquals(listOf("teh", "te", "te"), run(0, "teh <<"))
+        assertEquals(listOf("teh", "te", "te"), run(0, "teh,<<"))
+        assertEquals(listOf("teh", "teh "), run(0, "teh < "))
+        assertEquals(listOf("the", "the"), run(0, "the <"))
+        assertEquals(listOf("thí", "th", "th"), run(1, "this <<"))
+        assertEquals(listOf("thí", "th", "th"), run(1, "this,<<"))
+        assertEquals(listOf("tô much", "tô muc", "tô muc"), run(1, "too much <<"))
+    }
 }
