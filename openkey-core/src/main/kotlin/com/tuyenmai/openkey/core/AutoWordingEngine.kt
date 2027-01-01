@@ -627,7 +627,12 @@ class AutoWordingEngine private constructor() {
             val decision = WordEndPolicy.decide(
                 WordEndInput(
                     typed = composingWord, vietnameseLayout = false, grammar = isEnabled && grammarRepairEnabled,
-                    context = WordContext(wordStartOk = wordStartOk)
+                    context = WordContext(
+                        previousWords = if (previousWord.isEmpty()) emptyList() else listOf(
+                            PreviousWordEntry(previousWord, previousWord, emptyList(), emptyList(), wasRestoredToEnglish = true)
+                        ),
+                        wordStartOk = wordStartOk
+                    )
                 ), dict
             )
             if (decision is WordEndDecision.Correct) {

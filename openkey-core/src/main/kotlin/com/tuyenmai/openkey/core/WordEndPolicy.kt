@@ -68,18 +68,7 @@ object WordEndPolicy {
     const val MAX_REWRITE_LENGTH = 31
 
     fun decide(input: WordEndInput, dict: VietnameseDictionary = VietnameseDictionary.shared): WordEndDecision =
-        if (input.vietnameseLayout) WordEndEvaluation(input, dict).decide() else decideEnglishLayout(input, dict)
-
-    private fun decideEnglishLayout(input: WordEndInput, dict: VietnameseDictionary): WordEndDecision {
-        val keep = WordEndDecision.Keep(KeepReason.NO_BETTER_TEXT)
-        if (!input.context.wordStartOk || !input.grammar) return keep
-        val lower = input.typed.lowercase().trim()
-        val corrected = dict.englishContractionGrammar[lower]
-            ?: dict.englishTypoCorrections[lower]
-            ?: (if (dict.isEnglishWord(lower)) null else dict.findEnglishTranspositionMatch(lower))
-            ?: return keep
-        return WordEndDecision.Correct(matchCase(corrected, input.typed.first().isUpperCase() && !corrected.startsWith("I'")))
-    }
+        WordEndEvaluation(input, dict).let { if (input.vietnameseLayout) it.decide() else it.decideInEnglishLayout() }
 
     internal fun matchCase(word: String, capitalized: Boolean): String =
         if (capitalized) word.replaceFirstChar { it.uppercase() } else word
@@ -96,10 +85,24 @@ private class WordEndEvaluation(private val input: WordEndInput, private val dic
     private val englishFirst = context.priority == LanguagePriority.ENGLISH_FIRST
     private val typedCapitalized = input.typed.firstOrNull()?.isUpperCase() == true
     private val keptDoubledKey = telex.droppedKey && typedLower.length >= 2 && typedLower.last() == typedLower[typedLower.length - 2]
-    private val composedIsSyllable by lazy { dict.isValidVietnameseSyllable(composedLower) }
+    private val composedIsSyllable by lazy { input.vietnameseLayout && dict.isValidVietnameseSyllable(composedLower) }
     private val typedIsEnglish by lazy { dict.isEnglishWord(typedLower) }
     private val composedIsEnglish by lazy { dict.isEnglishWord(composedLower) }
     private val doubledToneKey = telex.endsWithDoubledToneKey && !typedIsEnglish && dict.isEnglishWord(typedLower.dropLast(1))
+
+    private val swallowedKey by lazy {
+        !telex.hasDiacritic && !composedIsSyllable && composedLower.length == typedLower.length - 1 &&
+            typedLower.indices.any { typedLower.removeRange(it, it + 1) == composedLower } &&
+            composedLower !in WordEndScores.doubledKeyRemovals(typedLower)
+    }
+    /** Telex cancelled marks until an English word was left. */
+    private val reachedEnglish by lazy { input.composed != input.typed && composedIsEnglish && !telex.hasDiacritic }
+    private val isMisspelled = telex.spellingLocked && (telex.hasDiacritic || (telex.droppedKey && !keptDoubledKey))
+
+    fun decideInEnglishLayout(): WordEndDecision {
+        val corrected = if (context.wordStartOk && input.grammar) contraction() ?: typoCorrection() else null
+        return corrected?.let { WordEndDecision.Correct(it) } ?: WordEndDecision.Keep(KeepReason.NO_BETTER_TEXT)
+    }
 
     fun decide(): WordEndDecision {
         if (telex.isStrokeAbbreviation) return WordEndDecision.Keep(KeepReason.ABBREVIATION)
@@ -110,8 +113,9 @@ private class WordEndEvaluation(private val input: WordEndInput, private val dic
 
         val pair = matchGrammarPair()
         if (pair != null && !pair.keepsPrevious && atSpace) return pair.toCorrection()
-        val correction = correctWord(pair?.takeIf { it.keepsPrevious }?.let { WordEndPolicy.matchCase(it.current, typedCapitalized) })
-        val restore = if (correction == null) restoreSource() else null
+        val winner = restoreSource()
+        val correction = correctWord(pair?.takeIf { it.keepsPrevious }?.let { WordEndPolicy.matchCase(it.current, typedCapitalized) }, winner)
+        val restore = if (correction == null) winner else null
 
         val preceding = precedingWordsToRestore(correction, restore)
         return when {
@@ -149,12 +153,20 @@ private class WordEndEvaluation(private val input: WordEndInput, private val dic
         return GrammarPair(prev.composedString, parts[0], parts[1])
     }
 
-    private fun correctWord(pairWord: String?): String? {
+    private fun correctWord(pairWord: String?, winner: RestoreSource?): String? {
         val corrected = pairWord ?: contraction() ?: typoCorrection()
-        val cased = if (context.startsSentence && context.wordStartOk && atSpace && composedLower != "i" && typedLower != "i") {
-            capitalizeSentenceStart(corrected)
+        val startsSentence = context.startsSentence && context.wordStartOk && atSpace && composedLower != "i" && typedLower != "i"
+        val cased = if (startsSentence) {
+            (corrected ?: textOf(winner)).let { word -> word.replaceFirstChar { it.uppercase() }.takeIf { corrected != null || it != word } }
         } else corrected
         return cased.takeIf { it != input.composed }
+    }
+
+    private fun textOf(source: RestoreSource?): String = when (source) {
+        null -> input.composed
+        RestoreSource.TYPED -> input.typed
+        RestoreSource.TYPED_WITHOUT_LAST_KEY -> input.typed.dropLast(1)
+        RestoreSource.ACCEPTED -> input.accepted
     }
 
     private fun contraction(): String? {
@@ -165,19 +177,57 @@ private class WordEndEvaluation(private val input: WordEndInput, private val dic
     private fun typoCorrection(): String? {
         if (telex.capsKeyCount >= 2 || keptDoubledKey || (input.breakKey == KEY_QUOTE && typedLower.endsWith("n"))) return null
         val capitalized = typedCapitalized || input.composed.firstOrNull()?.isUpperCase() == true
-        fun english() = englishTypo()?.let { WordEndPolicy.matchCase(it, typedCapitalized) }
-        fun vietnamese() = (dict.vietnameseTypoCorrections[composedLower] ?: dict.vietnameseTypoCorrections[typedLower] ?: repairSyllable())
-            ?.let { WordEndPolicy.matchCase(it, capitalized) }
-        return if (input.bilingual && englishFirst) english() ?: vietnamese() else vietnamese() ?: english()
+        fun english() = if (!input.bilingual || composedIsSyllable) null
+            else dict.englishTypoCorrections[typedLower]?.let { WordEndPolicy.matchCase(it, typedCapitalized) }
+        fun vietnamese() = if (!input.vietnameseLayout) null
+            else (dict.vietnameseTypoCorrections[composedLower] ?: dict.vietnameseTypoCorrections[typedLower])?.let { WordEndPolicy.matchCase(it, capitalized) }
+        val curated = if (input.bilingual && englishFirst) english() ?: vietnamese() else vietnamese() ?: english()
+        return curated ?: listOfNotNull(vietnameseCandidate(), englishCandidate())
+            .filter { it.margin >= WordEndScores.requiredMargin(it.isVietnamese, englishFirst) }
+            .maxByOrNull { it.margin }
+            ?.let { WordEndPolicy.matchCase(it.text, if (it.isVietnamese) capitalized else typedCapitalized) }
     }
 
-    private fun englishTypo(): String? {
-        if (!input.bilingual || composedIsSyllable) return null
-        return dict.englishTypoCorrections[typedLower] ?: if (input.grammar) dict.findEnglishTranspositionMatch(typedLower) else null
+    private inner class Candidate(val text: String, val isVietnamese: Boolean, evidence: Int, editCost: Int) {
+        val margin = WordEndScores.CANDIDATE + evidence - editCost +
+            (if (isVietnamese != englishFirst) WordEndScores.CONTEXT else 0) -
+            WordEndScores.UNKNOWN_TYPED - (if (englishFirst) WordEndScores.CONTEXT else 0)
     }
+
+    private fun englishCandidate(): Candidate? {
+        if (!input.bilingual || !input.grammar || composedIsSyllable || (reachedEnglish && !swallowedKey)) return null
+        val word = dict.findEnglishTranspositionMatch(typedLower) ?: return null
+        val frequency = when (word) {
+            in dict.englishPriorityWords -> WordEndScores.FREQUENT_CANDIDATE
+            in dict.englishFrequencyRanked -> WordEndScores.RANKED_ENGLISH_CANDIDATE
+            else -> 0
+        }
+        val length = if (word.length >= WordEndScores.LONG_ENGLISH_LENGTH) WordEndScores.LONG_ENGLISH_CANDIDATE else 0
+        val followsPrevious = previousWords.lastOrNull()?.let { dict.englishNextWordBigrams[it.rawString.lowercase()]?.contains(word) } == true
+        val pair = if (followsPrevious) WordEndScores.PAIR else 0
+        return Candidate(word, isVietnamese = false, frequency + length + pair, WordEndScores.editCost(typedLower, word))
+    }
+
+    private fun vietnameseCandidate(): Candidate? {
+        val syllable = repairSyllable() ?: return null
+        val priority = VietnameseDictionaryCorpus.priorityMap[syllable] ?: SpatialScoringWeights.DEFAULT_PRIORITY
+        val frequency = when {
+            priority >= SpatialScoringWeights.HIGH_FREQUENCY_EVIDENCE_THRESHOLD -> WordEndScores.FREQUENT_CANDIDATE
+            priority > SpatialScoringWeights.DEFAULT_PRIORITY -> WordEndScores.KNOWN_SYLLABLE_CANDIDATE
+            else -> 0
+        }
+        val stem = VietnameseDictionary.stripVietnameseDiacritics(syllable) + VietnameseDictionary.extractToneKey(syllable)
+        val keys = VietnameseDictionary.endModifierTelexKeys(syllable) + VietnameseDictionary.inlineToneTelexKeys(syllable) +
+            VietnameseDictionary.canonicalTelexKey(syllable) + stem
+        val pair = if (followsPreviousSyllable(syllable)) WordEndScores.PAIR else 0
+        return Candidate(syllable, isVietnamese = true, frequency + pair, keys.minOf { WordEndScores.editCost(typedLower, it) })
+    }
+
+    private fun followsPreviousSyllable(syllable: String): Boolean =
+        previousWords.lastOrNull()?.let { dict.compoundBigrams[it.composedString.lowercase()]?.contains(syllable) } == true
 
     private fun repairSyllable(): String? {
-        if (composedIsSyllable || (input.bilingual && (typedIsEnglish || composedIsEnglish))) return null
+        if (!input.vietnameseLayout || composedIsSyllable || (input.bilingual && (typedIsEnglish || composedIsEnglish))) return null
         val canonical = VietnameseDictionary.canonicalizeTelexKeystrokes(typedLower)
         (dict.stemToneToSyllable[typedLower] ?: dict.stemToneToSyllable[canonical])?.let { return it }
         val tryAccepted = acceptedLower != typedLower && (!input.bilingual || !dict.isEnglishWord(acceptedLower))
@@ -199,37 +249,55 @@ private class WordEndEvaluation(private val input: WordEndInput, private val dic
         return !VietnameseDictionary.isPhonotacticallyValidVietnameseSyllable(composedLower)
     }
 
-    private fun capitalizeSentenceStart(corrected: String?): String? {
-        if (corrected != null) return corrected.replaceFirstChar { it.uppercase() }
-        val keepsComposed = (composedIsEnglish && !telex.hasDiacritic) || (!englishFirst && composedIsSyllable)
-        val word = if (keepsComposed) input.composed else input.typed
-        return if (word.firstOrNull()?.isLowerCase() == true) word.replaceFirstChar { it.uppercase() } else null
-    }
-
+    /** Null keeps the composed word. */
     private fun restoreSource(): RestoreSource? {
         val isTransformed = telex.hasDiacritic || input.composed != input.typed || doubledToneKey
-        val isMisspelled = telex.spellingLocked && (telex.hasDiacritic || (telex.droppedKey && !keptDoubledKey))
         return when {
-            !input.bilingual -> RestoreSource.ACCEPTED.takeIf { isTransformed && (!context.wordStartOk || isMisspelled) }
-            composedIsEnglish && !telex.hasDiacritic ->
-                RestoreSource.TYPED.takeIf { englishFirst && keptDoubledKey && dict.englishPriorityWords.contains(typedLower) }
             !isTransformed -> null
+            !input.bilingual -> misspelledSource().takeIf { !context.wordStartOk || isMisspelled }
             doubledToneKey -> RestoreSource.TYPED_WITHOUT_LAST_KEY
-            !context.wordStartOk || isEnglishIntent() || isForeignIntent() -> RestoreSource.TYPED
-            isMisspelled -> if (typedIsEnglish) RestoreSource.TYPED else RestoreSource.ACCEPTED
-            else -> null
+            !reachedEnglish && (!context.wordStartOk || isForeignIntent()) -> RestoreSource.TYPED
+            typedLower == "been" -> RestoreSource.TYPED.takeIf { isBeenExpected() || followsEnglishWord() }
+            typedScore() <= composedScore() -> null
+            else -> if (isMisspelled && !typedIsEnglish) misspelledSource() else RestoreSource.TYPED
         }
     }
 
-    private fun isEnglishIntent(): Boolean {
-        if (typedIsEnglish && ((telex.droppedKey && !composedIsEnglish) || !composedIsSyllable)) return true
-        if (dict.englishPriorityWords.contains(typedLower) && !(telex.quickConsonant && !englishFirst && composedIsSyllable)) return true
-        if (typedLower == "been") {
-            if (isBeenExpected()) return true
-        } else if (englishFirst && typedIsEnglish) return true
-        val prev = previousWords.lastOrNull() ?: return false
-        val prevTyped = prev.rawString.lowercase()
-        return prev.composedString.lowercase() == prevTyped && dict.englishNextWordBigrams[prevTyped]?.contains(typedLower) == true
+    /** A doubled key was meant to cancel a mark; any other key that spelling checks dropped was meant to be typed. */
+    private fun misspelledSource(): RestoreSource =
+        if (acceptedLower in WordEndScores.doubledKeyRemovals(typedLower)) RestoreSource.ACCEPTED else RestoreSource.TYPED
+
+    private fun typedScore(): Int {
+        // Doubling the last key is how a mark is cancelled, so `iff` means `if` unless English context says otherwise.
+        val isCancelledMark = reachedEnglish && (!dict.englishWords.contains(typedLower) ||
+            (keptDoubledKey && !(englishFirst && dict.englishPriorityWords.contains(typedLower))))
+        val isPriority = dict.englishPriorityWords.contains(typedLower) && !(telex.quickConsonant && !englishFirst)
+        val evidence = when {
+            isCancelledMark && !swallowedKey -> WordEndScores.UNKNOWN_TYPED
+            typedIsEnglish && (isPriority || !composedIsSyllable) -> WordEndScores.ENGLISH_WORD
+            typedIsEnglish -> WordEndScores.ENGLISH_HOMOGRAPH
+            swallowedKey -> WordEndScores.SWALLOWED_KEY
+            else -> WordEndScores.UNKNOWN_TYPED
+        }
+        return evidence + if (isEnglishContext()) WordEndScores.CONTEXT else 0
+    }
+
+    private fun composedScore(): Int {
+        val evidence = when {
+            composedIsSyllable -> WordEndScores.VALID_SYLLABLE + if (followsPreviousSyllable(composedLower)) WordEndScores.PAIR else 0
+            reachedEnglish && !swallowedKey -> WordEndScores.ENGLISH_AFTER_CANCELLED_MARK
+            isMisspelled || swallowedKey -> WordEndScores.MISSPELLED_COMPOSED
+            else -> WordEndScores.UNKNOWN_COMPOSED
+        }
+        return evidence + if (isEnglishContext()) 0 else WordEndScores.CONTEXT
+    }
+
+    private fun isEnglishContext(): Boolean = englishFirst || (typedIsEnglish && followsEnglishWord())
+
+    private fun followsEnglishWord(): Boolean {
+        val previous = previousWords.lastOrNull() ?: return false
+        val typed = previous.rawString.lowercase()
+        return previous.composedString.lowercase() == typed && dict.englishNextWordBigrams[typed]?.contains(typedLower) == true
     }
 
     /** Acronyms, `n't` contractions, `w-` prefixes and unit suffixes that Telex rewrote. */
