@@ -366,6 +366,7 @@ class VietnameseEngineState {
     }
 
     fun restoreLastTypingState() {
+        postToneEscapedWord = null
         if (typingStates.isEmpty()) return
         val restored = typingStates.removeLast()
         if (restored.isEmpty()) return
@@ -811,7 +812,6 @@ class VietnameseEngineState {
     fun handleDeleteKey() {
         if (BilingualAutoSwitchEngine.handleSingleBackspaceUndo(this)) return
         lastSpaceUptime = 0.0
-        postToneEscapedWord = null
         hookOutput.code = HookCodeState.DO_NOTHING
         hookOutput.extCode = 2 // Delete
         if (specialChar.isNotEmpty()) {
@@ -829,55 +829,63 @@ class VietnameseEngineState {
                 previousWords.last().trailingSpaces = spaceCount
             }
         } else {
-            if (stateIndex > 0) stateIndex--
-            if (rawStateIndex > 0) rawStateIndex--
-            if (index > 0) {
-                index--
-                typingWord[index] = KEY_EMPTY.toUInt()
-                val currentIdx = index
-                droppedKeys.removeAll { it.second >= currentIdx }
-                if (longWordHelper.isNotEmpty()) {
-                    for (i in (maxBuff - 1) downTo 1) {
-                        typingWord[i] = typingWord[i - 1]
-                    }
-                    typingWord[0] = longWordHelper.removeLast()
-                    index++
-                }
-                if (vCheckSpelling != 0) {
-                    checkSpelling()
-                }
-                val anyRemainingModified = (0 until index).any { (typingWord[it] and (MARK_MASK or TONE_MASK or TONEW_MASK)) != 0u }
-                if (!anyRemainingModified) {
-                    stateIndex = index
-                    rawStateIndex = index
-                    droppedKeys.clear()
-                    for (i in 0 until index) {
-                        keyStates[i] = typingWord[i]
-                        rawKeyStates[i] = typingWord[i]
-                    }
-                    for (i in index until maxBuff) {
-                        keyStates[i] = KEY_EMPTY.toUInt()
-                    }
-                    for (i in index until rawKeyStates.size) {
-                        rawKeyStates[i] = KEY_EMPTY.toUInt()
-                    }
-                }
-            }
-
-            hookOutput.backspaceCount = 0
-            hookOutput.newCharCount = 0
-            hookOutput.extCode = 2
+            deleteInWord()
             if (index == 0) {
-                stateIndex = 0
-                rawStateIndex = 0
-                droppedKeys.clear()
-                longWordHelper.clear()
-                startNewSessionInternal()
                 specialChar.clear()
                 restoreLastTypingState()
-            } else {
-                checkGrammar(deltaBackSpace = 1)
             }
+        }
+    }
+
+    /** Reads and writes only the current word, never spaces, punctuation or earlier words. */
+    private fun deleteInWord() {
+        postToneEscapedWord = null
+        if (stateIndex > 0) stateIndex--
+        if (rawStateIndex > 0) rawStateIndex--
+        if (index > 0) {
+            index--
+            typingWord[index] = KEY_EMPTY.toUInt()
+            val currentIdx = index
+            droppedKeys.removeAll { it.second >= currentIdx }
+            if (longWordHelper.isNotEmpty()) {
+                for (i in (maxBuff - 1) downTo 1) {
+                    typingWord[i] = typingWord[i - 1]
+                }
+                typingWord[0] = longWordHelper.removeLast()
+                index++
+            }
+            if (vCheckSpelling != 0) {
+                checkSpelling()
+            }
+            val anyRemainingModified = (0 until index).any { (typingWord[it] and (MARK_MASK or TONE_MASK or TONEW_MASK)) != 0u }
+            if (!anyRemainingModified) {
+                stateIndex = index
+                rawStateIndex = index
+                droppedKeys.clear()
+                for (i in 0 until index) {
+                    keyStates[i] = typingWord[i]
+                    rawKeyStates[i] = typingWord[i]
+                }
+                for (i in index until maxBuff) {
+                    keyStates[i] = KEY_EMPTY.toUInt()
+                }
+                for (i in index until rawKeyStates.size) {
+                    rawKeyStates[i] = KEY_EMPTY.toUInt()
+                }
+            }
+        }
+
+        hookOutput.backspaceCount = 0
+        hookOutput.newCharCount = 0
+        hookOutput.extCode = 2
+        if (index == 0) {
+            stateIndex = 0
+            rawStateIndex = 0
+            droppedKeys.clear()
+            longWordHelper.clear()
+            startNewSessionInternal()
+        } else {
+            checkGrammar(deltaBackSpace = 1)
         }
     }
 
@@ -903,6 +911,12 @@ class VietnameseEngineState {
             hasDigitPrefix = preserveDigitPrefix
         }
 
+        typeInWord(keyCode)
+        if (isBracketKey(keyCode)) endWordAtBracket(keyCode)
+    }
+
+    /** Reads and writes only the current word, never spaces, punctuation or earlier words. */
+    private fun typeInWord(keyCode: UShort) {
         insertState(keyCode, isCaps)
 
         if (hasDigitPrefix && index == 0 && keyCode == KEY_X) {
@@ -1067,8 +1081,10 @@ class VietnameseEngineState {
             insertKey(keyCode, isCaps)
             if (stateIndex > 0) stateIndex--
         }
+    }
 
-        if (isBracketKey(keyCode) && (hookOutput.code == HookCodeState.DO_NOTHING || isBracketKey((hookOutput.charData[0] and CHAR_MASK).toUShort()))) {
+    private fun endWordAtBracket(keyCode: UShort) {
+        if (hookOutput.code == HookCodeState.DO_NOTHING || isBracketKey((hookOutput.charData[0] and CHAR_MASK).toUShort())) {
             val deduction = if (hookOutput.code == HookCodeState.WILL_PROCESS) hookOutput.backspaceCount else 0
             if (index - deduction > 0) {
                 index--
