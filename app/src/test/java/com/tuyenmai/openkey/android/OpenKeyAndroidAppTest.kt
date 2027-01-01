@@ -537,6 +537,10 @@ class OpenKeyAndroidAppTest {
         assertTrue("build.gradle.kts must contain resolveGitVersionCode", buildGradleContent.contains("resolveGitVersionCode"))
         assertTrue("build.gradle.kts must configure openkey-debug.keystore", buildGradleContent.contains("openkey-debug.keystore"))
         assertTrue("build.gradle.kts must configure signingConfigs", buildGradleContent.contains("signingConfigs"))
+
+        val releaseBlock = buildGradleContent.substringAfter("        release {").substringBefore("\n        }")
+        assertTrue("release must not be signed by the public debug keystore", releaseBlock.contains("signingConfig = null"))
+        assertFalse("release must not reference a signing config", releaseBlock.contains("signingConfigs"))
     }
 
     // 13. SystemSpellCheckerBridge & Manifest Permissions (REQ-024, ADR-025)

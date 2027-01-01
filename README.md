@@ -54,7 +54,7 @@ source scripts/setup_remote_vm.sh
 ./gradlew :openkey-core:test :app:testDebugUnitTest :app:assembleDebug --no-daemon
 ```
 
-The resulting signed APK will be located at:
+The debug APK installs as `com.tuyenmai.openkey.android.debug`, beside the released app:
 ```text
 app/build/outputs/apk/debug/app-debug.apk
 ```
@@ -71,7 +71,7 @@ app/build/outputs/apk/debug/app-debug.apk
 ├── app/                               # Android IME application & Jetpack Compose UI
 │   ├── src/main/                      # OpenKeyImeService, InputConnectionCommitter, Compose UI
 │   ├── src/test/                      # Android unit tests & architectural verification
-│   └── openkey-debug.keystore         # Persistent debug keystore for reproducible APK signing
+│   └── openkey-debug.keystore         # Public keystore for local debug builds only
 ├── openkey-core/                      # Zero-Android-dependency Pure JVM Kotlin linguistic engine
 │   ├── src/main/kotlin/               # VietnameseEngine, BilingualAutoSwitchEngine, Lexicon
 │   └── src/test/kotlin/               # 95 pure JVM unit tests (~5s execution)
