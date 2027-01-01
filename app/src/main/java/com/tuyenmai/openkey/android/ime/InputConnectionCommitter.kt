@@ -53,6 +53,8 @@ class InputConnectionCommitter(
         return inputConnectionProvider()?.commitText(text, newCursorPosition) ?: false
     }
 
+    override fun textBeforeCursor(length: Int): CharSequence? = inputConnectionProvider()?.getTextBeforeCursor(length, 0)
+
     override fun performEditorAction(actionId: Int): Boolean {
         return inputConnectionProvider()?.performEditorAction(actionId) ?: false
     }

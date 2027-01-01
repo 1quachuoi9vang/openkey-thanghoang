@@ -229,17 +229,36 @@ class KeyboardSessionController(
         newSelStart: Int,
         newSelEnd: Int
     ): Boolean {
-        val resetOccurred = batchCoordinator.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd)
-        if (resetOccurred) {
-            wordEndUndo.clear()
-            autoInsertedSpaceAfterCandidate = false
-            autoWordingEngine.clearCandidates()
-            _composingWord = ""
-            _previousWord = ""
-            _englishWordStartOk = true
-            _canDoubleSpacePeriod = false
-        }
+        val resetOccurred = batchCoordinator.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, committer)
+        if (resetOccurred) forgetTypedText()
         return resetOccurred
+    }
+
+    private fun forgetTypedText() {
+        wordEndUndo.clear()
+        VietnameseEngine.resetSession()
+        autoInsertedSpaceAfterCandidate = false
+        autoWordingEngine.clearCandidates()
+        _composingWord = ""
+        _previousWord = ""
+        _englishWordStartOk = true
+        _canDoubleSpacePeriod = false
+    }
+
+    private var editRefused = false
+
+    /** [typed] is the key itself, written as is if the editor refuses to delete what [text] replaces. */
+    private fun write(target: TextCommitterTarget, backspaceCount: Int, text: String, typed: String = "") {
+        if (batchCoordinator.commitBatch(target, backspaceCount, text)) return
+        editRefused = true
+        if (backspaceCount > 0) batchCoordinator.commitBatch(target, 0, typed)
+    }
+
+    /** Returns how many characters the editor deleted. */
+    private fun deleteBackward(target: TextCommitterTarget): Int {
+        val deleted = target.deleteSingleBackward()
+        if (deleted > 0) batchCoordinator.recordSelfDelete(deleted) else editRefused = true
+        return deleted
     }
 
     /**
@@ -247,6 +266,13 @@ class KeyboardSessionController(
      */
     fun onKeyAction(action: KeyAction): Boolean {
         val target = committer ?: return false
+        editRefused = false
+        val handled = handleKeyAction(action, target)
+        if (editRefused) forgetTypedText()
+        return handled
+    }
+
+    private fun handleKeyAction(action: KeyAction, target: TextCommitterTarget): Boolean {
         val endsUndo = editorUiState.language == 0 && action !is KeyAction.Shift && action !is KeyAction.SwitchLayer
         val englishUndo = if (endsUndo) wordEndUndo.take() else null
 
@@ -257,7 +283,7 @@ class KeyboardSessionController(
                 if (autoInsertedSpaceAfterCandidate) {
                     autoInsertedSpaceAfterCandidate = false
                     if (charStr.length == 1 && charStr[0] in setOf(',', '.', '!', '?', ';', ':')) {
-                        batchCoordinator.commitBatch(target, 1, charStr)
+                        write(target, 1, charStr, typed = charStr)
                         return true
                     }
                 }
@@ -268,14 +294,14 @@ class KeyboardSessionController(
                     _composingWord = ""
                     _previousWord = ""
                     _englishWordStartOk = true
-                    batchCoordinator.commitBatch(target, 0, charStr)
+                    write(target, 0, charStr)
                     return true
                 }
 
                 if (editorUiState.language == 0) {
                     if (charStr.length == 1 && (charStr[0].isLetter() || charStr[0] == '\'')) {
                         _composingWord += charStr
-                        batchCoordinator.commitBatch(target, 0, charStr)
+                        write(target, 0, charStr)
                         if (!editorUiState.suppressSuggestions) {
                             autoWordingEngine.didProcessEnglishKeyEvent(
                                 charStr[0].code,
@@ -293,16 +319,16 @@ class KeyboardSessionController(
                         if (_composingWord.isNotEmpty()) {
                             val rep = resolveEnglishWordBreak(ch0.code)
                             if (rep != null) {
-                                batchCoordinator.commitBatch(target, rep.first, rep.second)
+                                write(target, rep.first, rep.second, typed = charStr)
                                 rememberEnglishConversion(rep)
                                 _previousWord = rep.second.dropLast(1).trim()
                             } else {
-                                batchCoordinator.commitBatch(target, 0, charStr)
+                                write(target, 0, charStr)
                                 _previousWord = _composingWord
                             }
                             _composingWord = ""
                         } else {
-                            batchCoordinator.commitBatch(target, 0, charStr)
+                            write(target, 0, charStr)
                         }
                         _englishWordStartOk = !(ch0 == '.' || ch0 == ':')
                         if (editorUiState.suppressSuggestions) autoWordingEngine.clearCandidates()
@@ -315,7 +341,7 @@ class KeyboardSessionController(
                         } else {
                             true
                         }
-                        batchCoordinator.commitBatch(target, 0, charStr)
+                        write(target, 0, charStr)
                         autoWordingEngine.clearCandidates()
                         return true
                     }
@@ -331,7 +357,7 @@ class KeyboardSessionController(
                         _composingWord = ""
                         VietnameseEngine.resetSession()
                         autoWordingEngine.clearCandidates()
-                        batchCoordinator.commitBatch(target, 0, charStr)
+                        write(target, 0, charStr)
                         return true
                     }
 
@@ -340,9 +366,9 @@ class KeyboardSessionController(
                             snapshot.code == HookCodeState.RESTORE ||
                             snapshot.code == HookCodeState.RESTORE_AND_START_NEW_SESSION
                         ) {
-                            batchCoordinator.commitBatch(target, snapshot.backspaceCount, snapshot.decodedString)
+                            write(target, snapshot.backspaceCount, snapshot.decodedString, typed = charStr)
                         } else {
-                            batchCoordinator.commitBatch(target, 0, charStr)
+                            write(target, 0, charStr)
                         }
                     }
                     if (editorUiState.suppressSuggestions) autoWordingEngine.clearCandidates()
@@ -353,7 +379,7 @@ class KeyboardSessionController(
                     _composingWord = ""
                     VietnameseEngine.resetSession()
                     autoWordingEngine.clearCandidates()
-                    batchCoordinator.commitBatch(target, 0, charStr)
+                    write(target, 0, charStr)
                     return true
                 }
             }
@@ -379,8 +405,7 @@ class KeyboardSessionController(
                 if (editorUiState.bypassVietnamese) {
                     _composingWord = ""
                     _previousWord = ""
-                    val deleted = target.deleteSingleBackward()
-                    if (deleted > 0) batchCoordinator.recordSelfDelete(deleted)
+                    deleteBackward(target)
                     VietnameseEngine.resetSession()
                     autoWordingEngine.clearCandidates()
                     return true
@@ -388,7 +413,7 @@ class KeyboardSessionController(
 
                 if (editorUiState.language == 0) {
                     if (englishUndo != null) {
-                        batchCoordinator.commitBatch(target, englishUndo.after.length, englishUndo.before)
+                        write(target, englishUndo.after.length, englishUndo.before)
                         _composingWord = englishUndo.before
                         _previousWord = englishUndo.previousWord
                         _englishWordStartOk = englishUndo.wordStartOk
@@ -396,8 +421,7 @@ class KeyboardSessionController(
                         autoWordingEngine.clearCandidates()
                         return true
                     }
-                    val deleted = target.deleteSingleBackward()
-                    if (deleted > 0) batchCoordinator.recordSelfDelete(deleted)
+                    val deleted = deleteBackward(target)
                     if (_composingWord.isNotEmpty()) {
                         _composingWord = _composingWord.dropLast(deleted.coerceAtMost(_composingWord.length))
                         if (_composingWord.isNotEmpty() && !editorUiState.suppressSuggestions) {
@@ -418,10 +442,9 @@ class KeyboardSessionController(
                         snapshot.code == HookCodeState.RESTORE ||
                         snapshot.code == HookCodeState.RESTORE_AND_START_NEW_SESSION
                     ) {
-                        batchCoordinator.commitBatch(target, snapshot.backspaceCount, snapshot.decodedString)
+                        write(target, snapshot.backspaceCount, snapshot.decodedString)
                     } else {
-                        val deleted = target.deleteSingleBackward()
-                        if (deleted > 0) batchCoordinator.recordSelfDelete(deleted)
+                        deleteBackward(target)
                     }
                 }
                 if (editorUiState.suppressSuggestions) autoWordingEngine.clearCandidates()
@@ -437,7 +460,7 @@ class KeyboardSessionController(
                     _previousWord = ""
                     _englishWordStartOk = true
                     _canDoubleSpacePeriod = false
-                    batchCoordinator.commitBatch(target, 0, " ")
+                    write(target, 0, " ")
                     VietnameseEngine.resetSession()
                     autoWordingEngine.clearCandidates()
                     return true
@@ -451,7 +474,7 @@ class KeyboardSessionController(
                 ) {
                     _canDoubleSpacePeriod = false
                     _englishWordStartOk = true
-                    batchCoordinator.commitBatch(target, 1, ". ")
+                    write(target, 1, ". ", typed = " ")
                     VietnameseEngine.resetSession()
                     val state = VietnameseEngineState.shared
                     state.lock.lock()
@@ -469,18 +492,18 @@ class KeyboardSessionController(
                     if (hadWord) {
                         val rep = resolveEnglishWordBreak(VietnameseData.KEY_SPACE.toInt())
                         if (rep != null) {
-                            batchCoordinator.commitBatch(target, rep.first, rep.second)
+                            write(target, rep.first, rep.second, typed = " ")
                             rememberEnglishConversion(rep)
                             _previousWord = rep.second.trim()
                         } else {
-                            batchCoordinator.commitBatch(target, 0, " ")
+                            write(target, 0, " ")
                             _previousWord = _composingWord
                         }
                         _composingWord = ""
                         _canDoubleSpacePeriod = true
                         _lastWordSpaceTimestampMs = nowMs
                     } else {
-                        batchCoordinator.commitBatch(target, 0, " ")
+                        write(target, 0, " ")
                         _canDoubleSpacePeriod = false
                         autoWordingEngine.clearCandidates()
                     }
@@ -504,9 +527,9 @@ class KeyboardSessionController(
                         snapshot.code == HookCodeState.RESTORE ||
                         snapshot.code == HookCodeState.RESTORE_AND_START_NEW_SESSION
                     ) {
-                        batchCoordinator.commitBatch(target, snapshot.backspaceCount, snapshot.decodedString)
+                        write(target, snapshot.backspaceCount, snapshot.decodedString, typed = " ")
                     } else {
-                        batchCoordinator.commitBatch(target, 0, " ")
+                        write(target, 0, " ")
                     }
                 }
                 _canDoubleSpacePeriod = hadVietnameseWord
@@ -523,7 +546,7 @@ class KeyboardSessionController(
                     if (editorUiState.language == 0 && _composingWord.isNotEmpty()) {
                         val rep = resolveEnglishWordBreak(VietnameseData.KEY_RETURN.toInt())
                         if (rep != null) {
-                            batchCoordinator.commitBatch(target, rep.first, rep.second)
+                            write(target, rep.first, rep.second)
                         }
                     } else if (editorUiState.language == 1) {
                         VietnameseEngine.handleKeyEventCommitFirst(VietnameseData.KEY_RETURN.toInt(), 0, false) { snapshot ->
@@ -532,7 +555,7 @@ class KeyboardSessionController(
                                         snapshot.code == HookCodeState.RESTORE_AND_START_NEW_SESSION) &&
                                 (snapshot.backspaceCount > 0 || snapshot.decodedString.isNotEmpty())
                             ) {
-                                batchCoordinator.commitBatch(target, snapshot.backspaceCount, snapshot.decodedString)
+                                write(target, snapshot.backspaceCount, snapshot.decodedString)
                             }
                         }
                     }
@@ -545,7 +568,7 @@ class KeyboardSessionController(
                 autoWordingEngine.clearCandidates()
                 if (editorUiState.shouldSendNewlineOnEnter) {
                     if (!target.sendEnterKey()) {
-                        batchCoordinator.commitBatch(target, 0, "\n")
+                        write(target, 0, "\n")
                     }
                 } else {
                     target.performEditorAction(editorUiState.imeActionId)
@@ -621,11 +644,14 @@ class KeyboardSessionController(
         if (idx >= 0) {
             logger.log(LogSubsystem.AUTO_WORDING) { "Candidate index=$idx selected" }
         }
+        if (!batchCoordinator.commitBatch(target, candidate.replaceLength, candidate.text + " ")) {
+            forgetTypedText()
+            return false
+        }
         _composingWord = ""
         _englishWordStartOk = true
         _canDoubleSpacePeriod = true
         _lastWordSpaceTimestampMs = currentTimeMsProvider()
-        batchCoordinator.commitBatch(target, candidate.replaceLength, candidate.text + " ")
         autoInsertedSpaceAfterCandidate = true
         autoWordingEngine.recordCandidateAcceptance(candidate.text)
         VietnameseEngine.resetSession()

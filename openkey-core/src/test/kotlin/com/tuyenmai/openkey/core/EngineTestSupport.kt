@@ -42,6 +42,9 @@ open class MockTextCommitterTarget : TextCommitterTarget {
         return true
     }
 
+    override fun textBeforeCursor(length: Int): CharSequence? =
+        textBuffer.substring((cursorPosition - length).coerceAtLeast(0), cursorPosition)
+
     override fun performEditorAction(actionId: Int): Boolean {
         callLog.add("performEditorAction($actionId)")
         return true

@@ -11,6 +11,9 @@ interface TextCommitterTarget {
     fun deleteSelectionIfAny(): Boolean = false
     fun deleteSingleBackward(): Int = if (deleteSurroundingText(1, 0)) 1 else 0
     fun sendEnterKey(): Boolean = false
+
+    /** Up to [length] characters before the cursor, or null if the editor cannot say. */
+    fun textBeforeCursor(length: Int): CharSequence? = null
 }
 
 class BatchReplacementCoordinator {
@@ -29,6 +32,23 @@ class BatchReplacementCoordinator {
     private val pendingExpectedCursors = ArrayDeque<Int>(32)
     private var unanchoredPendingOps: Int = 0
 
+    /** What this keyboard last wrote before the cursor; empty once the cursor went anywhere else. */
+    private val writtenTail = StringBuilder()
+
+    private fun recordTail(deletedCount: Int, text: CharSequence = "") {
+        writtenTail.setLength((writtenTail.length - deletedCount).coerceAtLeast(0))
+        writtenTail.append(text)
+        if (writtenTail.length > TAIL_LENGTH) writtenTail.delete(0, writtenTail.length - TAIL_LENGTH)
+    }
+
+    /** True unless the editor shows other text before its cursor than this keyboard last wrote there. */
+    private fun cursorIsAfterWrittenText(target: TextCommitterTarget?): Boolean {
+        if (writtenTail.isEmpty()) return true
+        val shown = target?.textBeforeCursor(writtenTail.length) ?: return true
+        // Web editors show a trailing space as a no-break space.
+        return shown.toString().replace('\u00A0', ' ') == writtenTail.toString().replace('\u00A0', ' ')
+    }
+
     private fun enqueueExpectedCursor(pos: Int) {
         if (pendingExpectedCursors.lastOrNull() == pos) return
         if (pendingExpectedCursors.size >= 32) {
@@ -38,6 +58,7 @@ class BatchReplacementCoordinator {
     }
 
     fun resetExpectedCursor(position: Int = 0, knownSelection: Boolean = false) {
+        writtenTail.setLength(0)
         pendingExpectedCursors.clear()
         unanchoredPendingOps = 0
         if (position < 0) {
@@ -54,6 +75,7 @@ class BatchReplacementCoordinator {
     }
 
     fun resetExpectedSelection(selStart: Int, selEnd: Int) {
+        writtenTail.setLength(0)
         pendingExpectedCursors.clear()
         unanchoredPendingOps = 0
         if (selStart < 0) {
@@ -70,6 +92,7 @@ class BatchReplacementCoordinator {
     }
 
     fun onSelectionDeleted() {
+        writtenTail.setLength(0)
         val collapsed = minOf(expectedCursorPosition, currentSelEnd).coerceAtLeast(0)
         pendingExpectedCursors.clear()
         unanchoredPendingOps = 0
@@ -81,6 +104,7 @@ class BatchReplacementCoordinator {
 
     fun recordSelfDelete(deletedCount: Int) {
         if (deletedCount <= 0) return
+        recordTail(deletedCount)
         hasKnownSelection = false
         if (!isCursorAnchorKnown) {
             unanchoredPendingOps++
@@ -92,6 +116,7 @@ class BatchReplacementCoordinator {
     }
 
     fun onCursorMovedByTrackpad(deltaChars: Int): Int {
+        writtenTail.setLength(0)
         if (!isCursorAnchorKnown) {
             unanchoredPendingOps++
             return 0
@@ -102,59 +127,58 @@ class BatchReplacementCoordinator {
         return expectedCursorPosition
     }
 
+    /**
+     * Replaces [backspaceCount] characters before the cursor with [replacement]. False if the editor refused:
+     * nothing is written after a refused delete, because [replacement] only fits the text without those characters.
+     */
     fun commitBatch(
         target: TextCommitterTarget,
         backspaceCount: Int,
         replacement: CharSequence
     ): Boolean {
+        val deletes = backspaceCount > 0
+        val inserts = replacement.isNotEmpty()
+        var deleted = false
+        var inserted = false
         target.beginBatchEdit()
-        var success = true
         try {
-            val prevCursor = expectedCursorPosition
-            if (backspaceCount > 0) {
-                val deleted = target.deleteSurroundingText(backspaceCount, 0)
-                success = success && deleted
-                if (isCursorAnchorKnown) {
-                    expectedCursorPosition = (expectedCursorPosition - backspaceCount).coerceAtLeast(0)
-                }
-            }
-            val postDeleteCursor = expectedCursorPosition
-            if (replacement.isNotEmpty()) {
-                val committed = target.commitText(replacement, 1)
-                success = success && committed
-                if (isCursorAnchorKnown) {
-                    expectedCursorPosition += replacement.length
-                }
-            }
-            currentSelEnd = expectedCursorPosition
-            hasKnownSelection = false
-            if (!isCursorAnchorKnown) {
-                if (backspaceCount > 0 || replacement.isNotEmpty()) {
-                    unanchoredPendingOps++
-                }
-            } else if (backspaceCount > 0 || replacement.isNotEmpty()) {
-                if (backspaceCount > 0 && replacement.isNotEmpty() &&
-                    postDeleteCursor != prevCursor && postDeleteCursor != expectedCursorPosition
-                ) {
-                    enqueueExpectedCursor(postDeleteCursor)
-                }
-                enqueueExpectedCursor(expectedCursorPosition)
-            }
+            // Some editors delete and still answer false, so a refusal counts only while the text is still there.
+            deleted = deletes && (target.deleteSurroundingText(backspaceCount, 0) || !cursorIsAfterWrittenText(target))
+            inserted = inserts && (deleted || !deletes) && target.commitText(replacement, 1)
         } finally {
             target.endBatchEdit()
         }
-        return success
+        if (deleted || inserted) {
+            hasKnownSelection = false
+            recordTail(if (deleted) backspaceCount else 0, if (inserted) replacement else "")
+            if (isCursorAnchorKnown) {
+                if (deleted) {
+                    expectedCursorPosition = (expectedCursorPosition - backspaceCount).coerceAtLeast(0)
+                    enqueueExpectedCursor(expectedCursorPosition)
+                }
+                if (inserted) {
+                    expectedCursorPosition += replacement.length
+                    enqueueExpectedCursor(expectedCursorPosition)
+                }
+            } else {
+                unanchoredPendingOps++
+            }
+            currentSelEnd = expectedCursorPosition
+        }
+        return deleted == deletes && inserted == inserts
     }
 
     /**
-     * Called when the framework reports cursor/selection updates.
+     * Called when the framework reports cursor/selection updates. A report of an earlier position is either late
+     * or the user's tap on it, and only the text before the cursor in [target] tells them apart.
      * Returns true if an external jump occurred and the engine session was reset.
      */
     fun onUpdateSelection(
         oldSelStart: Int,
         oldSelEnd: Int,
         newSelStart: Int,
-        newSelEnd: Int
+        newSelEnd: Int,
+        target: TextCommitterTarget? = null
     ): Boolean {
         if (newSelStart != newSelEnd) {
             hasKnownSelection = true
@@ -163,6 +187,7 @@ class BatchReplacementCoordinator {
             unanchoredPendingOps = 0
             expectedCursorPosition = newSelStart
             currentSelEnd = newSelEnd
+            writtenTail.setLength(0)
             VietnameseEngine.resetSession()
             return true
         }
@@ -187,10 +212,11 @@ class BatchReplacementCoordinator {
         }
 
         val matchIdx = pendingExpectedCursors.indexOf(newSelStart)
-        if (matchIdx >= 0) {
+        if (matchIdx >= 0 && (newSelStart == expectedCursorPosition || cursorIsAfterWrittenText(target))) {
             repeat(matchIdx + 1) {
                 pendingExpectedCursors.removeFirst()
             }
+            currentSelEnd = expectedCursorPosition
             return false
         }
 
@@ -212,8 +238,13 @@ class BatchReplacementCoordinator {
         pendingExpectedCursors.clear()
         unanchoredPendingOps = 0
         expectedCursorPosition = newSelStart
+        writtenTail.setLength(0)
         VietnameseEngine.resetSession()
         return true
+    }
+
+    private companion object {
+        const val TAIL_LENGTH = 16
     }
 }
 
