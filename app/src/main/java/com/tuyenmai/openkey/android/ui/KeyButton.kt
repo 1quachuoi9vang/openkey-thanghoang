@@ -498,13 +498,15 @@ fun KeyButton(
                     }
 
                     var pointer = down
+                    var released = false
                     try {
                         while (pointer.pressed) {
                             val event = awaitPointerEvent()
                             val change = event.changes.firstOrNull { it.id == pointer.id } ?: break
 
                             if (change.pressed != pointer.pressed) {
-                                pointer = change
+                                // Compose reports ACTION_CANCEL as an already-consumed release.
+                                released = !change.isConsumed
                                 break
                             }
 
@@ -573,7 +575,20 @@ fun KeyButton(
                         longPressJob?.cancel()
                         repeatDeleteJob?.cancel()
                         spacebarTrackpadLabel = null
+                        // Also reached when the key leaves composition mid-press.
+                        if (!released) {
+                            showVariantsPopup = false
+                            variantOptions = emptyList()
+                            when (capturedAction) {
+                                is KeyAction.Space -> gestureController.onSpacebarUp()
+                                is KeyAction.Backspace -> gestureController.onBackspaceUp()
+                                else -> if (rolloverToken != -1L) {
+                                    gestureController.cancelCharacterKey(rolloverToken)
+                                }
+                            }
+                        }
                     }
+                    if (!released) return@awaitEachGesture
 
                     when (capturedAction) {
                         is KeyAction.Space -> {
