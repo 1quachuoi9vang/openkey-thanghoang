@@ -51,8 +51,9 @@ android {
         }
         release {
             isMinifyEnabled = false
-            // Left unsigned: openkey-debug.keystore is public, so CI signs with scripts/release_signing.sh.
-            signingConfig = null
+            // Once the rotation lineage is committed, this stays unsigned and CI signs with scripts/release_signing.sh.
+            // Until then, releases keep the public key so that they still update existing installs.
+            signingConfig = if (file("openkey-release.lineage").exists()) null else signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
