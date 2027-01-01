@@ -20,6 +20,8 @@ internal object VietnamesePhonotacticsValidator {
     private val LABIAL_MEDIALS = Regex("^(?:b|m|p|ph|v)(?:[oóòỏõọ][aáàảãạăắằẳẵặeéèẻẽẹ]|[uúùủũụ][êếềểễệyýỳỷỹỵâấầẩẫậ])")
     private val NHIA_CHECK = Regex("^nh[iíìỉĩị][aáàảãạ]$|^nhĩa$")
     private val UNATTESTED_RHYMES = Regex("^(?:c|g|h|k|kh|n|ng|nh|p|t|x)[ưứừửữự][ơớờởỡợ]n$|^b[ưứừửữự][ớờởỡợ]n$|^ph[ưứừửữự][ơớờởợ]n$|^(?!khuya$).*u[yýỳỷỹỵ][aáàảãạ]$|^(?!khu[yỷỵ]u$).*u[yýỳỷỹỵ][uúùủũụ]$|^g[uúùủũụ][aáàảãạ]$|^g[uúùủũụ]n$")
+    private val FOREIGN_INITIAL_REGEX = Regex("^(?!fd)[fjz][^aeiouy]*[aeiouy]")
+    private val TELEX_EVIDENCE_REGEX = Regex("[aeiouy].*(?:w|[sfrxj](?![aeiouy]))|aa|ee|oo")
     private val VALID_OE_ONSETS: Set<String> = setOf("", "ch", "h", "kh", "l", "ng", "nh", "t", "x", "gi", "qu")
 
     val VALID_VIETNAMESE_ONSETS: Set<String> = setOf(
@@ -55,6 +57,10 @@ internal object VietnamesePhonotacticsValidator {
         }
         return true
     }
+
+    /** `f`/`j`/`z` start no Vietnamese syllable; `fd` is exempt as a slip for `dd`. */
+    fun isForeignWordWithoutTelexEvidence(rawLower: String): Boolean =
+        FOREIGN_INITIAL_REGEX.containsMatchIn(rawLower) && !TELEX_EVIDENCE_REGEX.containsMatchIn(rawLower)
 
     fun hasValidVietnameseOnset(rawLower: String): Boolean {
         val stripped = VietnameseDictionary.stripVietnameseDiacritics(rawLower)

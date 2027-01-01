@@ -1383,6 +1383,33 @@ class BilingualAutoSwitchTest {
             "Vowelless consonant cluster 'plx' must not trigger spatial candidate repair"
         )
     }
+
+    // 31. Loanwords and brand names rewritten by Telex homographs or spatial repair
+    @Test
+    fun testLoanwordsAreNotRewrittenInVietnameseMode() {
+        for (word in listOf("momo", "json", "fomo", "jira", "jeju", "fifa")) {
+            for (typed in listOf("$word ", "$word, ", "${word.replaceFirstChar { it.uppercase() }} ")) {
+                val screen = VirtualScreen()
+                screen.typeASCII(typed)
+                assertEquals(typed, screen.text)
+            }
+            val screen = VirtualScreen()
+            screen.typeASCII("tooi dungf $word ")
+            assertEquals("tôi dùng $word ", screen.text)
+        }
+    }
+
+    @Test
+    fun testForeignOnsetGuardKeepsVietnameseTypoRepair() {
+        val repairs = mapOf(
+            "moom " to "môm ", "momof " to "mồm ", "facs " to "các ", "fonf " to "còn ",
+            "faay " to "cây ", "jeets " to "hết ", "zoas " to "xoá ", "nfhiax " to "nghĩa ",
+            "fdi " to "đi ", "fden " to "đen "
+        )
+        for ((typed, expected) in repairs) {
+            val screen = VirtualScreen()
+            screen.typeASCII(typed)
+            assertEquals(expected, screen.text, "typed '$typed'")
+        }
+    }
 }
-
-

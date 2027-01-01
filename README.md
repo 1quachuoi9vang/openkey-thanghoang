@@ -1,7 +1,7 @@
 # OpenKey Android — Large-Screen One UI IME
 
 [![Android CI/CD](https://github.com/1quachuoi9vang/openkey-thanghoang/actions/workflows/android-ci.yml/badge.svg)](https://github.com/1quachuoi9vang/openkey-thanghoang/actions)
-[![Download APK](https://img.shields.io/badge/Download-OpenKey--Android.apk-green?logo=android&logoColor=white)](https://github.com/1quachuoi9vang/openkey-thanghoang/releases/download/latest/OpenKey-Android.apk)
+[![Download APK](https://img.shields.io/badge/Download-OpenKey--Android.apk-green?logo=android&logoColor=white)](https://github.com/1quachuoi9vang/openkey-thanghoang/releases/latest/download/OpenKey-Android.apk)
 [![Agent Guide](https://img.shields.io/badge/Guide-AGENTS.md-blue)](AGENTS.md)
 
 OpenKey Android is a 100% offline, privacy-first Vietnamese + English Input Method Editor (IME) engineered in **Pure Kotlin 2.x + Jetpack Compose** for **modern large-screen Android phones** (`6.7"+` FHD+/QHD+ `19.5:9`–`20:9` `120Hz` displays; reference benchmark: **Samsung Galaxy A37**) with 1:1 Stock Samsung One UI 6/7 Keyboard layout parity and zero proprietary vendor SDK dependencies.
@@ -12,7 +12,7 @@ OpenKey Android is a 100% offline, privacy-first Vietnamese + English Input Meth
 
 ## 📦 Direct APK Download & CI Runs
 
-- **Download Latest Pre-built APK**: [OpenKey-Android.apk](https://github.com/1quachuoi9vang/openkey-thanghoang/releases/download/latest/OpenKey-Android.apk) (signed and packaged automatically on every push)
+- **Download Latest Pre-built APK**: [OpenKey-Android.apk](https://github.com/1quachuoi9vang/openkey-thanghoang/releases/latest/download/OpenKey-Android.apk) (latest published release; every push to `main` builds a signed private draft)
 - **GitHub Actions Pipeline Status**: [View CI/CD Workflow Runs](https://github.com/1quachuoi9vang/openkey-thanghoang/actions)
 - **Agent & Engineering Guide**: See [AGENTS.md](AGENTS.md) for full architecture invariants, single-source lexicon editing workflows, and Mac-to-Linux cross-platform test commands.
 
