@@ -25,6 +25,7 @@ OpenKey Android is a 100% offline, privacy-first Vietnamese + English Input Meth
      python3 scripts/sync_shared_lexicon.py --write
      python3 scripts/sync_shared_lexicon.py --check
      ```
+   - `EngineBaselineTest` pins the typing result of every lexicon entry. After an intended lexicon or engine change, run `scripts/update_engine_baseline.sh` and review the diff under `openkey-core/src/test/resources/engine-baseline/`.
 2. **Fast Pure-JVM Core Unit Tests (`< 2s`, `70` tests — requires ONLY JDK 17+, zero Android SDK or emulator needed)**:
    ```bash
    # On Antigravity Remote Linux VM, source the helper first:
