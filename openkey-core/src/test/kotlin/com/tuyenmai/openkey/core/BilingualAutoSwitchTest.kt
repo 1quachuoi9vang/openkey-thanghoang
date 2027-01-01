@@ -1198,7 +1198,7 @@ class BilingualAutoSwitchTest {
         val snapUndo = undoScreen.typeKey(VietnameseData.KEY_DELETE.toInt())
         assertEquals(HookCodeState.WILL_PROCESS, snapUndo.code)
         assertEquals("tét", undoScreen.text, "Single backspace after auto-restore 'test ' must undo to 'tét'")
-        // Pressing Space again after undo must keep "tét " (undoneRawWord lock)
+        // Pressing Space again after undo must keep "tét " (locked word)
         undoScreen.typeChar(' ')
         assertEquals("tét ", undoScreen.text, "Undone word must not re-restore on immediate Space")
 
