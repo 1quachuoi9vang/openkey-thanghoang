@@ -41,7 +41,7 @@ To regenerate the Kotlin corpus from `shared-data/`:
 python3 scripts/sync_shared_lexicon.py --write
 ```
 
-### 2. Fast Pure-JVM Core Unit Tests (< 2s, requires JDK 17+)
+### 2. Fast Pure-JVM Core Unit Tests (requires JDK 17)
 ```bash
 # On Antigravity Remote Linux VM, source the helper first:
 source scripts/setup_remote_vm.sh
@@ -49,9 +49,9 @@ source scripts/setup_remote_vm.sh
 ./gradlew :openkey-core:test --no-daemon
 ```
 
-### 3. Run Full Android Unit Tests & Assemble Debug APK (requires JDK 17+ & Android SDK 35)
+### 3. Run Full Android Unit Tests & Assemble Debug APK (requires JDK 17 & Android SDK 35)
 ```bash
-./gradlew :openkey-core:test :app:testDebugUnitTest :app:assembleDebug --no-daemon
+./gradlew :openkey-core:test :openkey-core:replayTest :app:testDebugUnitTest :app:assembleDebug --no-daemon
 ```
 
 The debug APK installs as `com.tuyenmai.openkey.android.debug`, beside the released app:
@@ -71,12 +71,14 @@ app/build/outputs/apk/debug/app-debug.apk
 ├── app/                               # Android IME application & Jetpack Compose UI
 │   ├── src/main/                      # OpenKeyImeService, InputConnectionCommitter, Compose UI
 │   ├── src/test/                      # Android unit tests & architectural verification
-│   └── openkey-debug.keystore         # Public keystore for local debug builds only
+│   └── openkey-debug.keystore         # Public keystore: debug builds, and releases until the release lineage is committed
 ├── openkey-core/                      # Zero-Android-dependency Pure JVM Kotlin linguistic engine
 │   ├── src/main/kotlin/               # VietnameseEngine, BilingualAutoSwitchEngine, Lexicon
-│   └── src/test/kotlin/               # 95 pure JVM unit tests (~5s execution)
+│   └── src/test/kotlin/               # Pure JVM unit tests and typing baselines
 ├── shared-data/                       # Canonical human-readable TSV/TXT linguistic datasets
 ├── scripts/sync_shared_lexicon.py     # Shared lexicon synchronization script
+├── scripts/update_engine_baseline.sh  # Regenerates the typing baselines
+├── scripts/release_signing.sh         # Release signing in CI (tested by test_release_signing.sh)
 ├── scripts/setup_remote_vm.sh         # One-command Antigravity Remote Linux VM bootstrap
 └── build.gradle.kts / settings...     # Gradle root build definitions
 ```
