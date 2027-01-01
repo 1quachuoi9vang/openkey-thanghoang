@@ -624,23 +624,14 @@ class AutoWordingEngine private constructor() {
                 }
             }
 
-            var corrected: String? = null
-            if (wordStartOk && isEnabled && grammarRepairEnabled) {
-                if (dict.englishContractionGrammar.containsKey(lower)) {
-                    corrected = dict.englishContractionGrammar[lower]
-                } else if (dict.englishTypoCorrections.containsKey(lower)) {
-                    corrected = dict.englishTypoCorrections[lower]
-                } else if (!dict.isEnglishWord(lower)) {
-                    corrected = dict.findEnglishTranspositionMatch(lower)
-                }
-            }
-
-            if (corrected != null) {
-                val finalWord = if (composingWord.isNotEmpty() && composingWord.first().isUpperCase() && !corrected.startsWith("I'")) {
-                    corrected.replaceFirstChar { it.uppercase() }
-                } else {
-                    corrected
-                }
+            val decision = WordEndPolicy.decide(
+                WordEndInput(
+                    typed = composingWord, vietnameseLayout = false, grammar = isEnabled && grammarRepairEnabled,
+                    context = WordContext(wordStartOk = wordStartOk)
+                ), dict
+            )
+            if (decision is WordEndDecision.Correct) {
+                val finalWord = decision.text
                 val replacement = finalWord + breakChar
                 val genId = nextGenerationId()
                 if (isEnabled && candidateSuggestionsEnabled) {
