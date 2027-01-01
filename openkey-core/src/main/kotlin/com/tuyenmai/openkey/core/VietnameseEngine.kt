@@ -65,6 +65,9 @@ class VietnameseEngineState {
     val droppedKeys = mutableListOf<Pair<UInt, Int>>()
     private var postToneEscapedWord: List<UInt>? = null
 
+    /** Written beside the buffers above and read only by [rebuildWord]; see WordLogTest. */
+    internal val wordLog = WordLog()
+
     var hasDigitPrefix: Boolean = false
     var wordStartOk: Boolean = true
     var tempDisableKey: Boolean = false
@@ -164,6 +167,45 @@ class VietnameseEngineState {
         for (i in rawKeyStates.indices) {
             rawKeyStates[i] = KEY_EMPTY.toUInt()
         }
+        restartWordLog()
+    }
+
+    /** Must follow every change to the word that did not come from [typeInWord] or [deleteInWord]. */
+    internal fun restartWordLog() {
+        wordLog.restart(
+            WordSeed(
+                glyphs = typingWord.slice(0 until index), keys = keyStates.slice(0 until stateIndex),
+                rawKeys = rawKeyStates.slice(0 until rawStateIndex), hasDigitPrefix = hasDigitPrefix
+            )
+        )
+    }
+
+    /** Recomputes the current word from [log], which must belong to another engine. */
+    internal fun rebuildWord(log: WordLog) {
+        clearBuffersInternal()
+        val seed = log.seed
+        seed.glyphs.forEachIndexed { i, glyph -> typingWord[i] = glyph }
+        seed.keys.forEachIndexed { i, key -> keyStates[i] = key }
+        seed.rawKeys.forEachIndexed { i, key -> rawKeyStates[i] = key }
+        index = seed.glyphs.size
+        stateIndex = seed.keys.size
+        rawStateIndex = seed.rawKeys.size
+        hasDigitPrefix = seed.hasDigitPrefix
+        if (vCheckSpelling != 0) checkSpelling()
+        for (event in log.events) {
+            resetHookOutput()
+            isCaps = (event and CAPS_MASK) != 0u
+            val keyCode = (event and CHAR_MASK).toUShort()
+            if (keyCode == KEY_DELETE) deleteInWord() else typeInWord(keyCode)
+        }
+    }
+
+    private fun resetHookOutput() {
+        hookOutput.code = HookCodeState.DO_NOTHING
+        hookOutput.backspaceCount = 0
+        hookOutput.newCharCount = 0
+        hookOutput.extCode = 0
+        hookOutput.charData[0] = 0u
     }
 
     fun initEngine() {
@@ -411,6 +453,7 @@ class VietnameseEngineState {
                 checkSpelling()
             }
         }
+        restartWordLog()
     }
 
     fun restoreWordFromRawKeys(oldScreenLength: Int) {
@@ -644,11 +687,7 @@ class VietnameseEngineState {
         }
 
         val snapshot = lock.withLock {
-            hookOutput.code = HookCodeState.DO_NOTHING
-            hookOutput.backspaceCount = 0
-            hookOutput.newCharCount = 0
-            hookOutput.extCode = 0
-            hookOutput.charData[0] = 0u
+            resetHookOutput()
 
             val isAlphaKey = !VietnameseData.isNumberKey(keyCode) && !charKeyCode.contains(keyCode)
             isCaps = (capsStatus == 1) || (capsStatus == 2 && isAlphaKey)
@@ -708,6 +747,7 @@ class VietnameseEngineState {
             hookOutput.extCode = 3
             startNewSessionInternal()
             hasDigitPrefix = true
+            restartWordLog()
             vCheckSpelling = useSpellCheckingBefore
             willTempOffEngine = false
             return
@@ -829,6 +869,7 @@ class VietnameseEngineState {
                 previousWords.last().trailingSpaces = spaceCount
             }
         } else {
+            wordLog.append(KEY_DELETE, caps = false)
             deleteInWord()
             if (index == 0) {
                 specialChar.clear()
@@ -911,6 +952,7 @@ class VietnameseEngineState {
             hasDigitPrefix = preserveDigitPrefix
         }
 
+        wordLog.append(keyCode, isCaps)
         typeInWord(keyCode)
         if (isBracketKey(keyCode)) endWordAtBracket(keyCode)
     }
@@ -1095,6 +1137,7 @@ class VietnameseEngineState {
             stateIndex = 0
             rawStateIndex = 0
             droppedKeys.clear()
+            restartWordLog()
             hookOutput.extCode = 3
             specialChar.add(keyCode.toUInt() or (if (isCaps) CAPS_MASK else 0u))
         }

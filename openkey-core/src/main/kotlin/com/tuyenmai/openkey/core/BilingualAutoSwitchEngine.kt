@@ -637,6 +637,7 @@ object BilingualAutoSwitchEngine {
         state.wordEndUndo.lock(undo.rawWord)
         state.tempDisableKey = false
         if (state.vCheckSpelling != 0) state.checkSpelling()
+        state.restartWordLog()
 
         state.hookOutput.code = HookCodeState.WILL_PROCESS
         state.hookOutput.backspaceCount = undo.after.length
